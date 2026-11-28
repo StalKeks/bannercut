@@ -40,8 +40,8 @@ py -3.14 -m venv .venv
 
 ### Главное окно
 
-![Главное окно BannerCut](docs/screenshots/main.png)
+![Главное окно BannerCut](docs/screenshots/main-caf62659.png)
 
 ### Настройки оформления
 
-![Настройки баннера и субтитров](docs/screenshots/settings.png)
+![Настройки баннера и субтитров](docs/screenshots/settings-ed9deab9.png)
