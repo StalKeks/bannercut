@@ -4,9 +4,11 @@ import queue
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox, colorchooser
+from tkinter import messagebox, colorchooser
 import traceback
 import bot
+import customtkinter as ctk
+ctk.set_appearance_mode("dark")
 
 
 class App:
@@ -15,114 +17,93 @@ class App:
         self.worker = None
         self.stop = threading.Event()
         self.messages = queue.Queue()
-        root.title('BannerCut')
-        root.geometry('920x850')
-        root.minsize(800, 790)
-        root.configure(bg='#101116')
-        root.option_add('*Font', ('Segoe UI', 11))
-        style = ttk.Style()
-        style.theme_use('clam')
-        style.configure('.', background='#101116', foreground='#e9eaf2', font=('Segoe UI', 11))
-        style.configure('TFrame', background='#101116')
-        style.configure('TLabel', background='#101116', foreground='#e9eaf2')
-        style.configure('Card.TFrame', background='#1a1c25')
-        style.configure('Card.TLabel', background='#1a1c25')
-        style.configure('TButton', background='#252834', foreground='#e9eaf2',
-                        borderwidth=0, padding=(20, 13), focusthickness=0)
-        style.map('TButton', background=[('disabled', '#1b1d26'), ('active', '#343848')],
-                  foreground=[('disabled', '#626779')])
-        style.configure('Primary.TButton', background='#8b75ff', foreground='#ffffff', font=('Segoe UI', 11, 'bold'))
-        style.map('Primary.TButton', background=[('disabled', '#302b48'), ('active', '#a18fff')],
-                  foreground=[('disabled', '#77718d')])
-        style.configure('TSpinbox', fieldbackground='#252834', background='#252834',
-                        foreground='#ffffff', arrowcolor='#b0b5c7', bordercolor='#35394b',
-                        padding=10, insertcolor='white')
-        style.map('TSpinbox', fieldbackground=[('disabled', '#20222c')], foreground=[('disabled', '#73798c')])
-        style.configure('Vertical.TScrollbar', background='#343848', troughcolor='#171920', borderwidth=0, arrowsize=12)
-        body = ttk.Frame(root, padding=(32, 28))
-        body.pack(fill='both', expand=True)
-        heading = ttk.Frame(body)
-        heading.pack(fill='x')
-        ttk.Label(heading, text='▶', foreground='#a18fff', font=('Segoe UI', 28, 'bold')).pack(side='left', padx=(0, 14))
-        ttk.Button(heading, text='ⓘ', width=3, command=self.show_help).pack(side='right', anchor='n')
-        titles = ttk.Frame(heading)
-        titles.pack(side='left')
-        ttk.Label(titles, text='BannerCut', font=('Segoe UI', 26, 'bold')).pack(anchor='w')
-        ttk.Label(titles, text='Из длинного видео — в готовые клипы', foreground='#9299ad').pack(anchor='w', pady=(4, 0))
-        ttk.Label(body, text='01  НАСТРОЙКИ НАРЕЗКИ', foreground='#9299ad', font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(28, 12))
-        settings = bot.ROOT / 'settings.json'
-        try:
-            saved = json.loads(settings.read_text(encoding='utf-8'))
-            seconds = saved.get('clip_seconds', 60)
-        except (OSError, ValueError):
-            seconds = 60
-            saved = {}
-        card = ttk.Frame(body, style='Card.TFrame', padding=20)
-        card.pack(fill='x')
-        row = ttk.Frame(card, style='Card.TFrame')
-        row.pack(fill='x')
-        ttk.Label(row, text='Длина части', style='Card.TLabel', font=('Segoe UI', 12, 'bold')).pack(side='left')
-        self.length = tk.StringVar(value=str(seconds))
-        self.spin = ttk.Spinbox(row, from_=5, to=3600, textvariable=self.length, width=8)
-        self.spin.pack(side='right')
-        ttk.Label(row, text='секунд', style='Card.TLabel', foreground='#9299ad').pack(side='right', padx=12)
-        ttk.Label(card, text='Рекламная пауза добавляется сверх выбранной длины.', style='Card.TLabel', foreground='#9299ad').pack(anchor='w', pady=(12, 0))
-        self.mode_names = {'Всё сразу': 'all', 'Только нарезать длинные': 'split', 'Баннер в короткие видео': 'banner'}
-        self.mode = tk.StringVar(value=next((k for k, v in self.mode_names.items() if v == saved.get('mode')), 'Всё сразу'))
-        options = ttk.Frame(card, style='Card.TFrame')
-        options.pack(fill='x', pady=(14, 0))
-        self.mode_select = ttk.Combobox(options, textvariable=self.mode, values=list(self.mode_names), state='readonly', width=28)
-        self.mode_select.pack(side='left')
-        self.colors = {'text_color': saved.get('text_color', '#FFFFFF'), 'outline_color': saved.get('outline_color', '#000000')}
-        self.color_buttons = []
-        for key, label in [('text_color', 'Текст'), ('outline_color', 'Обводка')]:
-            button = tk.Button(options, text=label, bg=self.colors[key], fg='#111111' if key == 'text_color' else '#ffffff',
-                               relief='flat', padx=14, pady=8, command=lambda k=key: self.choose_color(k))
-            button.pack(side='left', padx=(10, 0))
-            self.color_buttons.append((key, button))
-        ttk.Label(body, text='02  МЕДИА И РЕЗУЛЬТАТЫ', foreground='#9299ad', font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(22, 12))
-        folders = ttk.Frame(body)
-        folders.pack(fill='x')
-        for folder, title in [('long_input', 'Длинные видео'), ('input', 'Короткие видео'), ('banner', 'Баннер'), ('output', 'Результаты')]:
-            (bot.ROOT / folder).mkdir(exist_ok=True)
-            ttk.Button(folders, text=title, command=lambda f=folder: os.startfile(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
-        controls = ttk.Frame(body)
-        controls.pack(fill='x', pady=20)
-        self.start_button = ttk.Button(controls, text='▶  Начать обработку', style='Primary.TButton', command=self.start)
-        self.start_button.pack(side='left')
-        self.stop_button = ttk.Button(controls, text='Остановить', command=self.request_stop, state='disabled')
-        self.stop_button.pack(side='left', padx=8)
-        self.status = ttk.Label(controls, text='●  Готов к работе', foreground='#9299ad')
-        self.status.pack(side='right')
-        journal_header = ttk.Frame(body)
-        journal_header.pack(fill='x', pady=(0, 10))
-        ttk.Label(journal_header, text='Журнал обработки', font=('Segoe UI', 11, 'bold')).pack(side='left')
-        ttk.Label(journal_header, text='Субтитры + баннер автоматически', foreground='#9299ad', font=('Segoe UI', 9)).pack(side='right')
-        journal = ttk.Frame(body)
-        journal.pack(fill='both', expand=True)
-        self.log = tk.Text(journal, bg='#171920', fg='#c9cede', relief='flat', borderwidth=0,
-                           font=('Consolas', 10), padx=18, pady=16, wrap='word', state='disabled',
-                           insertbackground='white', selectbackground='#51468b')
-        scroll = ttk.Scrollbar(journal, command=self.log.yview)
-        scroll.pack(side='right', fill='y')
-        self.log.configure(yscrollcommand=scroll.set)
-        self.log.pack(fill='both', expand=True)
-        self.log.tag_configure('error', foreground='#ff8f9f')
-        self.log.tag_configure('success', foreground='#73dcb1')
-        ttk.Label(body, text='Исходники удаляются только после сохранения готовых роликов.',
-                  foreground='#9299ad', font=('Segoe UI', 9)).pack(anchor='w', pady=(14, 0))
-        try:
-            import ctypes
-            root.update_idletasks()
-            handle = ctypes.windll.user32.GetParent(root.winfo_id())
-            enabled = ctypes.c_int(1)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(enabled), 4)
-        except (AttributeError, OSError):
-            pass
-        root.protocol('WM_DELETE_WINDOW', self.close)
         self.closing = False
-        self.append('Выберите длину части, положите один баннер и нажмите «Запустить».')
+        root.title('BannerCut')
+        root.geometry('1080x820')
+        root.minsize(960, 760)
+        root.configure(fg_color='#0c0e14')
+        try:
+            saved = json.loads((bot.ROOT / 'settings.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            saved = {}
+        self.mode_names = {'Всё сразу': 'all', 'Нарезка': 'split', 'Баннер + субтитры': 'banner'}
+        self.mode = tk.StringVar(value=next((k for k,v in self.mode_names.items() if v == saved.get('mode')), 'Всё сразу'))
+        self.length = tk.StringVar(value=str(saved.get('clip_seconds', 60)))
+        self.colors = {'text_color': saved.get('text_color', '#FFFFFF'), 'outline_color': saved.get('outline_color', '#000000')}
+        header = ctk.CTkFrame(root, fg_color='transparent')
+        header.pack(fill='x', padx=32, pady=(28, 22))
+        ctk.CTkLabel(header, text='B', width=44, height=44, corner_radius=14, fg_color='#8b5cf6', font=('Segoe UI', 25, 'bold')).pack(side='left', padx=(0, 14))
+        title = ctk.CTkFrame(header, fg_color='transparent')
+        title.pack(side='left')
+        ctk.CTkLabel(title, text='BannerCut', font=('Segoe UI', 25, 'bold')).pack(anchor='w')
+        ctk.CTkLabel(title, text='Твоя студия коротких видео', text_color='#8e96ac', font=('Segoe UI', 12)).pack(anchor='w')
+        ctk.CTkButton(header, text='i', width=36, height=36, corner_radius=18, fg_color='#202432', hover_color='#30364a', command=self.show_help, font=('Segoe UI', 17, 'bold')).pack(side='right')
+        workspace = ctk.CTkFrame(root, fg_color='transparent')
+        workspace.pack(fill='both', expand=True, padx=32)
+        workspace.grid_columnconfigure(0, weight=1, uniform='column')
+        workspace.grid_columnconfigure(1, weight=1, uniform='column')
+        workspace.grid_rowconfigure(1, weight=1)
+        settings = ctk.CTkFrame(workspace, fg_color='#161a25', corner_radius=20)
+        settings.grid(row=0, column=0, sticky='nsew', padx=(0, 10))
+        ctk.CTkLabel(settings, text='Обработка', font=('Segoe UI', 19, 'bold')).pack(anchor='w', padx=24, pady=(20, 4))
+        ctk.CTkLabel(settings, text='Выбери, что сделать с видео', text_color='#8e96ac').pack(anchor='w', padx=24)
+        self.mode_select = ctk.CTkSegmentedButton(settings, values=list(self.mode_names), variable=self.mode, height=40, corner_radius=10,
+            selected_color='#7954d9', selected_hover_color='#906bf0', unselected_color='#222838', unselected_hover_color='#30384c', fg_color='#222838', font=('Segoe UI', 12))
+        self.mode_select.pack(fill='x', padx=24, pady=18)
+        row = ctk.CTkFrame(settings, fg_color='transparent')
+        row.pack(fill='x', padx=24)
+        ctk.CTkLabel(row, text='Длина части', font=('Segoe UI', 14, 'bold')).pack(side='left')
+        ctk.CTkLabel(row, text='сек', text_color='#8e96ac').pack(side='right', padx=(8, 0))
+        self.spin = ctk.CTkEntry(row, textvariable=self.length, width=82, height=40, corner_radius=10, border_width=1, border_color='#353c50', fg_color='#10141e', justify='center', font=('Segoe UI', 16, 'bold'))
+        self.spin.pack(side='right')
+        ctk.CTkLabel(settings, text='5–3600 секунд · реклама добавляется сверху', text_color='#8e96ac', font=('Segoe UI', 11)).pack(anchor='w', padx=24, pady=(10, 22))
+        appearance = ctk.CTkFrame(workspace, fg_color='#161a25', corner_radius=20)
+        appearance.grid(row=0, column=1, sticky='nsew', padx=(10, 0))
+        ctk.CTkLabel(appearance, text='Субтитры', font=('Segoe UI', 19, 'bold')).pack(anchor='w', padx=24, pady=(20, 4))
+        ctk.CTkLabel(appearance, text='Твой стиль в каждом кадре', text_color='#8e96ac').pack(anchor='w', padx=24)
+        self.preview = tk.Canvas(appearance, height=64, bg='#10141e', highlightthickness=0)
+        self.preview.pack(fill='x', padx=24, pady=(16, 12))
+        self.preview.bind('<Configure>', lambda event: self.draw_preview())
+        colors = ctk.CTkFrame(appearance, fg_color='transparent')
+        colors.pack(fill='x', padx=24, pady=(0, 22))
+        self.color_buttons = []
+        for key, label in [('text_color', '●  Цвет текста'), ('outline_color', '●  Обводка')]:
+            button = ctk.CTkButton(colors, text=label, height=38, corner_radius=10, fg_color='#252c3e', hover_color='#35405a', command=lambda k=key: self.choose_color(k))
+            button.pack(side='left', fill='x', expand=True, padx=(0, 8))
+            self.color_buttons.append((key, button))
+        journal = ctk.CTkFrame(workspace, fg_color='#161a25', corner_radius=20)
+        journal.grid(row=1, column=0, columnspan=2, sticky='nsew', pady=(20, 0))
+        bar = ctk.CTkFrame(journal, fg_color='transparent')
+        bar.pack(fill='x', padx=22, pady=(18, 12))
+        ctk.CTkLabel(bar, text='Медиа и очередь', font=('Segoe UI', 18, 'bold')).pack(side='left')
+        self.status = ctk.CTkLabel(bar, text='●  Готов к работе', text_color='#a4adc2', fg_color='#242a39', corner_radius=12, padx=12, height=30)
+        self.status.pack(side='right')
+        folders = ctk.CTkFrame(journal, fg_color='transparent')
+        folders.pack(fill='x', padx=22, pady=(0, 14))
+        for folder, label in [('long_input','Длинные видео'), ('input','Короткие видео'), ('banner','Баннер'), ('output','Результаты ↗')]:
+            (bot.ROOT / folder).mkdir(exist_ok=True)
+            ctk.CTkButton(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: os.startfile(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
+        self.log = ctk.CTkTextbox(journal, fg_color='#10141e', text_color='#bec8dc', corner_radius=12, border_width=0, font=('Consolas', 12), wrap='word', state='disabled')
+        self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
+        self.log.tag_config('error', foreground='#ff8f9f')
+        self.log.tag_config('success', foreground='#73dcb1')
+        footer = ctk.CTkFrame(root, fg_color='transparent')
+        footer.pack(fill='x', padx=32, pady=22)
+        ctk.CTkLabel(footer, text='Автостоп после очереди\nИсходники удаляются после успешной обработки', text_color='#8e96ac', justify='left', font=('Segoe UI', 11)).pack(side='left')
+        self.stop_button = ctk.CTkButton(footer, text='Остановить', width=130, height=46, corner_radius=13, fg_color='#242b3c', hover_color='#343f58', command=self.request_stop, state='disabled')
+        self.stop_button.pack(side='right', padx=(12, 0))
+        self.start_button = ctk.CTkButton(footer, text='▶  Начать обработку', width=210, height=46, corner_radius=13, fg_color='#8b5cf6', hover_color='#a078fa', font=('Segoe UI', 14, 'bold'), command=self.start)
+        self.start_button.pack(side='right')
+        root.protocol('WM_DELETE_WINDOW', self.close)
+        self.append('Выбери режим, добавь видео и нажми «Начать обработку».')
         root.after(150, self.poll)
+
+    def draw_preview(self):
+        self.preview.delete('all')
+        x, y = self.preview.winfo_width() / 2, 32
+        for dx, dy in [(-2,0),(2,0),(0,-2),(0,2),(-2,-2),(2,2)]:
+            self.preview.create_text(x+dx, y+dy, text='ТВОИ НОВЫЕ СУБТИТРЫ', fill=self.colors['outline_color'], font=('Segoe UI', 17, 'bold'))
+        self.preview.create_text(x, y, text='ТВОИ НОВЫЕ СУБТИТРЫ', fill=self.colors['text_color'], font=('Segoe UI', 17, 'bold'))
 
     def choose_color(self, key):
         color = colorchooser.askcolor(self.colors[key], parent=self.root, title='Цвет субтитров')[1]
@@ -131,33 +112,25 @@ class App:
             for name, button in self.color_buttons:
                 if name == key:
                     rgb = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
-                    button.configure(bg=color, fg='#111111' if sum(rgb) > 380 else '#ffffff')
+                    button.configure(text_color=color)
+            self.draw_preview()
 
     def show_help(self):
         if getattr(self, 'help_window', None) is not None and self.help_window.winfo_exists():
             self.help_window.lift()
             return
-        window = tk.Toplevel(self.root)
+        window = ctk.CTkToplevel(self.root)
         self.help_window = window
         window.title('Как пользоваться · BannerCut')
-        window.geometry('690x620')
-        window.minsize(550, 450)
-        window.configure(bg='#101116')
+        window.geometry('700x650')
+        window.configure(fg_color='#0c0e14')
         window.transient(self.root)
-        frame = ttk.Frame(window, padding=24)
-        frame.pack(fill='both', expand=True)
-        ttk.Label(frame, text='Как всё устроено', font=('Segoe UI', 21, 'bold')).pack(anchor='w', pady=(0, 16))
-        content = ttk.Frame(frame)
-        content.pack(fill='both', expand=True)
-        text = tk.Text(content, bg='#171920', fg='#c9cede', relief='flat', borderwidth=0,
-                       font=('Segoe UI', 11), wrap='word', padx=18, pady=16)
-        scroll = ttk.Scrollbar(content, command=text.yview)
-        scroll.pack(side='right', fill='y')
-        text.configure(yscrollcommand=scroll.set)
-        text.pack(fill='both', expand=True)
+        ctk.CTkLabel(window, text='Всё о BannerCut', font=('Segoe UI', 24, 'bold')).pack(anchor='w', padx=26, pady=24)
+        text = ctk.CTkTextbox(window, fg_color='#161a25', corner_radius=16, wrap='word', font=('Segoe UI', 14))
+        text.pack(fill='both', expand=True, padx=26)
         text.insert('1.0', (bot.ROOT / 'GUIDE.txt').read_text(encoding='utf-8'))
         text.configure(state='disabled')
-        ttk.Button(frame, text='Понятно', command=window.destroy).pack(anchor='e', pady=(16, 0))
+        ctk.CTkButton(window, text='Понятно', height=42, corner_radius=12, fg_color='#8b5cf6', command=window.destroy).pack(anchor='e', padx=26, pady=20)
         window.bind('<Escape>', lambda event: window.destroy())
 
     def append(self, text):
@@ -198,7 +171,7 @@ class App:
         self.start_button.configure(state='disabled')
         self.spin.configure(state='disabled')
         self.stop_button.configure(state='normal')
-        self.status.configure(text='●  Обработка', foreground='#73dcb1')
+        self.status.configure(text='●  Обработка', text_color='#73dcb1')
         self.worker = threading.Thread(target=self.run, args=(seconds,), daemon=True)
         self.worker.start()
 
@@ -215,7 +188,7 @@ class App:
     def request_stop(self):
         self.stop.set()
         self.stop_button.configure(state='disabled')
-        self.status.configure(text='Завершение задачи…', foreground='#edc77b')
+        self.status.configure(text='Завершение задачи…', text_color='#edc77b')
         self.append('Остановка после текущей задачи — исходные файлы будут сохранены.')
 
     def poll(self):
@@ -223,13 +196,13 @@ class App:
             self.append(self.messages.get_nowait())
         if self.worker is not None and not self.worker.is_alive():
             self.worker = None
-            self.mode_select.configure(state='readonly')
+            self.mode_select.configure(state='normal')
             for _, button in self.color_buttons:
                 button.configure(state='normal')
             self.start_button.configure(state='normal')
             self.spin.configure(state='normal')
             self.stop_button.configure(state='disabled')
-            self.status.configure(text='●  Остановлен', foreground='#9299ad')
+            self.status.configure(text='●  Остановлен', text_color='#9299ad')
             if self.closing:
                 self.root.destroy()
                 return
@@ -244,6 +217,6 @@ class App:
 
 
 if __name__ == '__main__':
-    root = tk.Tk()
+    root = ctk.CTk()
     App(root)
     root.mainloop()
