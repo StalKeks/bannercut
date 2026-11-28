@@ -10,6 +10,7 @@ import traceback
 import bot
 import studio_tools
 import customtkinter as ctk
+from ui import Button, NumberSlider
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme(str(bot.ROOT / 'theme.json'))
 
@@ -43,7 +44,7 @@ class App:
         title.pack(side='left')
         ctk.CTkLabel(title, text='BannerCut', font=('Segoe UI', 25, 'bold')).pack(anchor='w')
         ctk.CTkLabel(title, text='Твоя студия коротких видео', text_color='#8e96ac', font=('Segoe UI', 12)).pack(anchor='w')
-        ctk.CTkButton(header, text='i', width=36, height=36, corner_radius=18, fg_color='#202432', hover_color='#30364a', command=self.show_help, font=('Segoe UI', 17, 'bold')).pack(side='right')
+        Button(header, text='i', width=36, height=36, corner_radius=18, fg_color='#202432', hover_color='#30364a', command=self.show_help, font=('Segoe UI', 17, 'bold')).pack(side='right')
         workspace = ctk.CTkFrame(root, fg_color='transparent')
         workspace.grid(row=1, column=0, sticky='nsew', padx=32)
         workspace.grid_columnconfigure(0, weight=1, uniform='column')
@@ -74,7 +75,7 @@ class App:
         colors.pack(fill='x', padx=24, pady=(0, 22))
         self.color_buttons = []
         for key, label in [('text_color', '●  Цвет текста'), ('outline_color', '●  Обводка')]:
-            button = ctk.CTkButton(colors, text=label, height=38, corner_radius=10, fg_color='#252c3e', hover_color='#35405a', command=lambda k=key: self.choose_color(k))
+            button = Button(colors, text=label, height=38, corner_radius=10, fg_color='#252c3e', hover_color='#35405a', command=lambda k=key: self.choose_color(k))
             button.pack(side='left', fill='x', expand=True, padx=(0, 8))
             self.color_buttons.append((key, button))
         journal = ctk.CTkFrame(workspace, fg_color='#161a25', corner_radius=20)
@@ -88,7 +89,7 @@ class App:
         folders.pack(fill='x', padx=22, pady=(0, 14))
         for folder, label in [('long_input','Длинные видео'), ('input','Короткие видео'), ('banner','Баннер'), ('output','Результаты ↗')]:
             (bot.ROOT / folder).mkdir(exist_ok=True)
-            ctk.CTkButton(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: os.startfile(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
+            Button(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: os.startfile(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
         self.log = ctk.CTkTextbox(journal, height=80, fg_color='#10141e', text_color='#bec8dc', corner_radius=12, border_width=0, font=('Consolas', 12), wrap='word', state='disabled')
         self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
         self.log.tag_config('error', foreground='#ff8f9f')
@@ -99,14 +100,14 @@ class App:
         footer = ctk.CTkFrame(root, fg_color='transparent')
         footer.grid(row=3, column=0, sticky='ew', padx=32, pady=16)
         ctk.CTkLabel(footer, text='Автостоп после очереди\nИсходники удаляются после успешной обработки', text_color='#8e96ac', justify='left', font=('Segoe UI', 11)).pack(side='left')
-        self.stop_button = ctk.CTkButton(footer, text='Остановить', width=130, height=46, corner_radius=13, fg_color='#242b3c', hover_color='#343f58', command=self.request_stop, state='disabled')
+        self.stop_button = Button(footer, text='Остановить', width=130, height=46, corner_radius=13, fg_color='#242b3c', hover_color='#343f58', command=self.request_stop, state='disabled')
         self.stop_button.pack(side='right', padx=(12, 0))
-        self.start_button = ctk.CTkButton(footer, text='▶  Начать обработку', width=210, height=46, corner_radius=13, fg_color='#8b5cf6', hover_color='#a078fa', font=('Segoe UI', 14, 'bold'), command=self.start)
+        self.start_button = Button(footer, text='▶  Начать обработку', width=210, height=46, corner_radius=13, fg_color='#8b5cf6', hover_color='#a078fa', font=('Segoe UI', 14, 'bold'), command=self.start)
         self.start_button.pack(side='right')
         tools = ctk.CTkFrame(root, fg_color='transparent')
         tools.grid(row=4, column=0, sticky='ew', padx=32, pady=(0,16))
         for title, action in [('Оформление и пресеты', lambda: studio_tools.settings_window(self)), ('Предпросмотр видео',lambda: studio_tools.preview(self)), ('Добавить видео',self.add_files)]:
-            ctk.CTkButton(tools,text=title,height=32,command=action).pack(side='left',padx=(0,10))
+            Button(tools,text=title,height=32,command=action).pack(side='left',padx=(0,10))
         try:
             from tkinterdnd2 import DND_FILES
             root.drop_target_register(DND_FILES)
@@ -174,7 +175,7 @@ class App:
             select('#' + ''.join(f'{round(v.get()):02X}' for v in channels))
 
         for i, value in enumerate(('#FFFFFF', '#000000', '#8B5CF6', '#FFFF00', '#FF597A', '#45D6AC', '#56B4FF', '#FFAC54')):
-            ctk.CTkButton(presets, text='', width=38, height=34, corner_radius=10,
+            Button(presets, text='', width=38, height=34, corner_radius=10,
                           fg_color=value, hover_color=value, border_width=1, border_color='#414960',
                           command=lambda v=value: select(v)).grid(row=0, column=i, padx=4)
         for label, channel, tint in zip(('R', 'G', 'B'), channels, ('#ff597a', '#45d6ac', '#56b4ff')):
@@ -203,9 +204,9 @@ class App:
 
         actions = ctk.CTkFrame(panel, fg_color='transparent')
         actions.pack(fill='x', side='bottom')
-        ctk.CTkButton(actions, text='Отмена', width=125, height=42, corner_radius=12,
+        Button(actions, text='Отмена', width=125, height=42, corner_radius=12,
                       fg_color='#242b3c', hover_color='#343f58', command=window.destroy).pack(side='left')
-        ctk.CTkButton(actions, text='Применить', width=210, height=42, corner_radius=12,
+        Button(actions, text='Применить', width=210, height=42, corner_radius=12,
                       fg_color='#8b5cf6', hover_color='#a078fa', command=apply).pack(side='right')
         window.bind('<Escape>', lambda event: window.destroy())
 
@@ -224,7 +225,7 @@ class App:
         text.pack(fill='both', expand=True, padx=26)
         text.insert('1.0', (bot.ROOT / 'GUIDE.txt').read_text(encoding='utf-8'))
         text.configure(state='disabled')
-        ctk.CTkButton(window, text='Понятно', height=42, corner_radius=12, fg_color='#8b5cf6', command=window.destroy).pack(anchor='e', padx=26, pady=20)
+        Button(window, text='Понятно', height=42, corner_radius=12, fg_color='#8b5cf6', command=window.destroy).pack(anchor='e', padx=26, pady=20)
         window.bind('<Escape>', lambda event: window.destroy())
 
     def append(self, text):

@@ -207,12 +207,12 @@
   "CTkOptionMenu": {
     "corner_radius": 6,
     "fg_color": [
-      "#7954d9",
-      "#7954d9"
+      "#242b3c",
+      "#242b3c"
     ],
     "button_color": [
-      "#7954d9",
-      "#7954d9"
+      "#343f58",
+      "#343f58"
     ],
     "button_hover_color": [
       "#936df0",

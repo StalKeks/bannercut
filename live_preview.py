@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 from tkinter import filedialog
 import customtkinter as ctk
+from ui import Button, NumberSlider
 from PIL import Image
 import bot
 import captions
@@ -22,7 +23,7 @@ class LivePreview:
         self.frame.pack(side='right', fill='both', expand=True, padx=(10,20), pady=20)
         ctk.CTkLabel(self.frame,text='Живой предпросмотр',font=('Segoe UI',20,'bold')).pack(pady=(20,6))
         ctk.CTkLabel(self.frame,text='Тестовая надпись · реальные фильтры видео',text_color='#9299ad').pack()
-        ctk.CTkButton(self.frame,text='Выбрать видео',command=self.choose).pack(pady=12)
+        Button(self.frame,text='Выбрать видео',command=self.choose).pack(pady=12)
         self.ad = ctk.BooleanVar(value=False)
         ctk.CTkSegmentedButton(self.frame, values=['Субтитры','Рекламная пауза'], command=lambda value:self.change_stage(value)).pack(pady=6)
         self.image = ctk.CTkLabel(self.frame,text='Выберите видео для предпросмотра',width=400,height=400)

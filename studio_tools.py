@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
+from ui import Button, NumberSlider
 import bot
 
 DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format='original',
@@ -37,6 +38,7 @@ def settings_window(app):
               'banner_position':'Положение баннера','format':'Формат видео','font':'Шрифт субтитров',
               'font_size':'Размер шрифта (24–120)','subtitle_margin':'Отступ снизу (30–700)',
               'highlight_color':'Цвет текущего слова · HEX','source_policy':'Исходники после обработки'}
+    ranges = {'banner_size':(10,100), 'banner_time':(1,99), 'font_size':(24,120), 'subtitle_margin':(30,700)}
     for key, label in labels.items():
         ctk.CTkLabel(body, text=label).pack(anchor='w', padx=10, pady=(12,4))
         if key in choices:
@@ -44,6 +46,8 @@ def settings_window(app):
             value=next((k for k,v in mapping.items() if v==app.options[key]), next(iter(mapping)))
             field=ctk.CTkOptionMenu(body, values=list(mapping))
             field.set(value)
+        elif key in ranges:
+            field=NumberSlider(body,*ranges[key],app.options[key])
         else:
             field=ctk.CTkEntry(body, height=36)
             field.insert(0,str(app.options[key]))
@@ -81,6 +85,7 @@ def settings_window(app):
             values={**DEFAULTS,**data['options']}
             for key,field in fields.items():
                 if key in choices: field.set(next(k for k,v in choices[key].items() if v==values[key]))
+                elif isinstance(field,NumberSlider):field.set(values[key])
                 else: field.delete(0,'end');field.insert(0,str(values[key]))
             collect()
             from captions import ass_color
@@ -97,12 +102,14 @@ def settings_window(app):
     for field in fields.values():
         if isinstance(field,ctk.CTkOptionMenu):
             field.configure(command=lambda value:live.request())
+        elif isinstance(field,NumberSlider):
+            field.callback=live.request
         else:
             field.bind('<KeyRelease>',live.request)
     (bot.ROOT/'presets').mkdir(exist_ok=True)
-    ctk.CTkButton(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
-    ctk.CTkButton(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
-    ctk.CTkButton(window,text='Применить',height=42,command=apply).pack(fill='x',padx=20,pady=(0,20))
+    Button(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
+    Button(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
+    Button(window,text='Применить',height=42,command=apply).pack(fill='x',padx=20,pady=(0,20))
 
 
 def import_files(app, paths):
