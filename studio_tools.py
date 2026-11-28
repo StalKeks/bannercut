@@ -23,7 +23,9 @@ def settings_window(app):
     window.minsize(980,700)
     window.configure(fg_color='#0c0e14')
     content=ctk.CTkFrame(window,fg_color='transparent')
-    content.pack(fill='both',expand=True)
+    window.grid_columnconfigure(0, weight=1)
+    window.grid_rowconfigure(0, weight=1)
+    content.grid(row=0, column=0, sticky='nsew')
     window.transient(app.root)
     body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#161a25')
     body.pack(side='left', fill='both', padx=20, pady=20)
@@ -109,7 +111,7 @@ def settings_window(app):
     (bot.ROOT/'presets').mkdir(exist_ok=True)
     Button(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
     Button(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
-    Button(window,text='Применить',height=42,command=apply).pack(fill='x',padx=20,pady=(0,20))
+    Button(window,text='Применить',height=42,command=apply).grid(row=1,column=0,sticky='ew',padx=20,pady=(0,20))
 
 
 def import_files(app, paths):
