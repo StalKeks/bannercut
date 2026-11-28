@@ -15,7 +15,7 @@ class App:
         self.worker = None
         self.stop = threading.Event()
         self.messages = queue.Queue()
-        root.title('Video Studio')
+        root.title('BannerCut')
         root.geometry('920x740')
         root.minsize(800, 660)
         root.configure(bg='#101116')
@@ -47,7 +47,7 @@ class App:
         ttk.Button(heading, text='ⓘ', width=3, command=self.show_help).pack(side='right', anchor='n')
         titles = ttk.Frame(heading)
         titles.pack(side='left')
-        ttk.Label(titles, text='Video Studio', font=('Segoe UI', 26, 'bold')).pack(anchor='w')
+        ttk.Label(titles, text='BannerCut', font=('Segoe UI', 26, 'bold')).pack(anchor='w')
         ttk.Label(titles, text='Из длинного видео — в готовые клипы', foreground='#9299ad').pack(anchor='w', pady=(4, 0))
         ttk.Label(body, text='01  НАСТРОЙКИ НАРЕЗКИ', foreground='#9299ad', font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(28, 12))
         settings = bot.ROOT / 'settings.json'
@@ -115,7 +115,7 @@ class App:
             return
         window = tk.Toplevel(self.root)
         self.help_window = window
-        window.title('Как пользоваться · Video Studio')
+        window.title('Как пользоваться · BannerCut')
         window.geometry('690x620')
         window.minsize(550, 450)
         window.configure(bg='#101116')
