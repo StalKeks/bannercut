@@ -3,3 +3,4 @@ faster-whisper==1.2.1
 av==18.1.1
 customtkinter==6.0.0
 tkinterdnd2==0.7.0
+pillow==13.0.0

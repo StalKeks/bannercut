@@ -18,10 +18,14 @@ def settings_window(app):
         messagebox.showinfo("Настройки", "Дождитесь окончания обработки."); return
     window = ctk.CTkToplevel(app.root)
     window.title('Оформление и пресеты')
-    window.geometry('620x700')
+    window.geometry('1080x780')
+    window.minsize(980,700)
+    window.configure(fg_color='#0c0e14')
+    content=ctk.CTkFrame(window,fg_color='transparent')
+    content.pack(fill='both',expand=True)
     window.transient(app.root)
-    body = ctk.CTkScrollableFrame(window, corner_radius=16)
-    body.pack(fill='both', expand=True, padx=20, pady=20)
+    body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#161a25')
+    body.pack(side='left', fill='both', padx=20, pady=20)
     fields = {}
     choices = {
         'banner_position': {'По центру':'center','Сверху':'top','Снизу':'bottom'},
@@ -85,7 +89,16 @@ def settings_window(app):
             app.length.set(str(data.get('clip_seconds',60)))
             if data.get('mode') in app.mode_names:app.mode.set(data['mode'])
             app.draw_preview()
+            live.request()
         except (ValueError,KeyError,StopIteration,TypeError) as error:messagebox.showerror('Пресет','Некорректный файл: '+str(error),parent=window)
+    from live_preview import LivePreview
+    live=LivePreview(content,app,collect)
+    window.live_preview=live
+    for field in fields.values():
+        if isinstance(field,ctk.CTkOptionMenu):
+            field.configure(command=lambda value:live.request())
+        else:
+            field.bind('<KeyRelease>',live.request)
     (bot.ROOT/'presets').mkdir(exist_ok=True)
     ctk.CTkButton(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
     ctk.CTkButton(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
