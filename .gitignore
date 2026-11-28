@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+models/
+input/
+long_input/
+banner/
+output/
+*.log
+processed.json
+split_processed.json
+settings.json
+speech_test.*
+tmp*/
+.env*
