@@ -12,3 +12,6 @@ settings.json
 speech_test.*
 tmp*/
 .env*
+archive/
+presets/
+preview.mp4

@@ -5,6 +5,7 @@ import tempfile
 import re
 import subprocess
 import time
+import shutil
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -24,26 +25,36 @@ def info(path):
     return h * 3600 + m * 60 + sec, 'Audio:' in r.stderr
 
 
-def command(video, banner, output, captions=None):
+def command(video, banner, output, captions=None, options=None):
+    options = options or {}
     duration, has_audio = info(video)
     ad_duration, ad_audio = info(banner) if banner.suffix.lower() in VIDEO else (5, False)
-    mid = duration / 2
+    mid = max(0.05, min(duration - 0.05, duration * float(options.get('banner_time', 50)) / 100))
     source = '0:v'
     prefix = []
+    fmt = options.get('format', 'original')
+    if fmt == 'crop':
+        prefix += ['[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1[formatted]']
+        source = 'formatted'
+    elif fmt == 'blur':
+        prefix += ['[0:v]split[back][front]', '[back]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2[blurred]', '[front]scale=720:1280:force_original_aspect_ratio=decrease[fit]', '[blurred][fit]overlay=(W-w)/2:(H-h)/2,setsar=1[formatted]']
+        source = 'formatted'
+    prefix += [f'[{source}]split[clean][caption_source]']
+    source = 'caption_source'
     if captions is not None:
         escaped = str(captions).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
-        prefix = [f"[0:v]ass=filename='{escaped}'[captioned]"]
+        prefix += [f"[caption_source]ass=filename='{escaped}'[captioned]"]
         source = 'captioned'
     filters = prefix + [
         f'[{source}]split=2[first][last]',
-        '[0:v]null[still]',
+        '[clean]null[still]',
         f'[first]trim=end={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v0]',
         f'[still]trim=start={mid},setpts=PTS-STARTPTS,trim=end_frame=1,'
         f'tpad=stop_mode=clone:stop_duration={ad_duration},trim=duration={ad_duration},fps=30,setsar=1[bg]',
         f'[last]trim=start={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v2]',
         '[1:v]setpts=PTS-STARTPTS[ad]',
-        '[ad][bg]scale2ref=w=main_w*0.6:h=ow/mdar[small][background]',
-        f'[background][small]overlay=(W-w)/2:(H-h)/2:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
+        f'[ad][bg]scale2ref=w=main_w*{float(options.get("banner_size", 60))/100}:h=ow/mdar[small][background]',
+        f'[background][small]overlay=(W-w)/2:{ {"top": "H*0.08", "bottom": "H-h-H*0.08"}.get(options.get("banner_position"), "(H-h)/2") }:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
     ]
     if has_audio:
         filters += [f'[0:a]asplit[a0][a2]',
@@ -63,13 +74,42 @@ def command(video, banner, output, captions=None):
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
 
 
-def remove_processed_source(video, output, stamp):
+def render(args, duration, on_progress):
+    args = args[:1] + ['-progress', 'pipe:1', '-nostats'] + args[1:]
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors,
+                                   text=True, encoding='utf-8', errors='replace',
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        for line in process.stdout:
+            if line.startswith('out_time_us='):
+                try: on_progress(min(1, int(line.split('=')[1]) / 1000000 / duration))
+                except ValueError: pass
+        process.wait()
+        errors.seek(0)
+        return subprocess.CompletedProcess(args, process.returncode, stderr=errors.read().decode('utf-8', errors='replace'))
+
+
+def dispose_source(video, policy):
+    if policy == 'keep':
+        return
+    if policy == 'archive':
+        archive = ROOT / 'archive' / video.parent.name
+        archive.mkdir(parents=True, exist_ok=True)
+        target = archive / video.name
+        if target.exists():
+            target = archive / (str(time.time_ns()) + '_' + video.name)
+        video.replace(target)
+    else:
+        video.unlink()
+
+
+def remove_processed_source(video, output, stamp, policy='delete'):
     if not output.is_file() or output.stat().st_size == 0:
         return False
     if (video.stat().st_size, video.stat().st_mtime_ns) != stamp[:2]:
         return False
     try:
-        video.unlink()
+        dispose_source(video, policy)
     except OSError as error:
         print('Не удалось удалить исходник: ' + str(error), flush=True)
         return False
@@ -135,7 +175,7 @@ def split_long_videos(observed, clip_seconds=60):
             print('Ошибка нарезки: ' + str(error), flush=True)
 
 
-def cleanup_long_sources():
+def cleanup_long_sources(policy='delete'):
     path = ROOT / 'split_processed.json'
     if not path.exists():
         return
@@ -153,13 +193,15 @@ def cleanup_long_sources():
         if all(part in processed and (ROOT / 'output' / (part + '.mp4')).is_file()
                and (ROOT / 'output' / (part + '.mp4')).stat().st_size > 0 for part in entry['parts']):
             try:
-                source.unlink()
+                dispose_source(source, policy)
                 print('Удалён длинный исходник: ' + name, flush=True)
             except OSError as error:
                 print('Не удалось удалить длинный исходник: ' + str(error), flush=True)
 
 
-def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_color="#000000"):
+def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_color="#000000", options=None, progress=None):
+    options = options or {}
+    progress = progress or (lambda *args: None)
     if mode not in ("all", "split", "banner"):
         raise ValueError("Неизвестный режим")
     import threading
@@ -173,25 +215,29 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     observed = {}
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
+    progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
     if mode in ('all', 'split'):
         split_long_videos(long_observed, clip_seconds)
         if stop.wait(2):
             return
         split_long_videos(long_observed, clip_seconds)
     if mode == 'split':
+        progress(1, 'Нарезка завершена', 0, 0)
         print('Нарезка завершена. Части находятся в input.', flush=True)
         return
     if not stop.is_set():
         banners = [p for p in (ROOT / 'banner').iterdir() if p.suffix.lower() in IMAGE | VIDEO]
         if len(banners) == 1:
             banner = banners[0]
-            for video in (ROOT / 'input').iterdir():
+            videos = [p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO]
+            for index, video in enumerate(videos):
+                progress(index / max(1, len(videos)), video.name, index, len(videos))
                 if stop.is_set():
                     break
                 if video.suffix.lower() not in VIDEO:
                     continue
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v7', text_color, outline_color)
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v8', text_color, outline_color, json.dumps(options, sort_keys=True))
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 if state.get(video.name) == key:
                     continue
@@ -205,8 +251,9 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                             from captions import generate
                             captions = Path(caption_dir) / 'subtitles.ass'
                             print('Распознавание речи: ' + video.name, flush=True)
-                            generate(video, captions, text_color, outline_color)
-                        result = subprocess.run(command(video, banner, temp, captions), capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                            progress(index / max(1, len(videos)), 'Распознавание речи: ' + video.name, index, len(videos))
+                            generate(video, captions, text_color, outline_color, options)
+                        result = render(command(video, banner, temp, captions, options), info(video)[0] + (info(banner)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)))
                 except (ValueError, RuntimeError, OSError) as error:
                     print(error, flush=True)
                     continue
@@ -222,9 +269,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                 saved = state_path.with_suffix('.tmp')
                 saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
                 saved.replace(state_path)
-                remove_processed_source(video, output, stamp)
+                remove_processed_source(video, output, stamp, options.get('source_policy', 'delete'))
                 print('Готово: ' + output.name, flush=True)
-        cleanup_long_sources()
+        cleanup_long_sources(options.get('source_policy', 'delete'))
+    progress(1, 'Очередь завершена', len(videos) if 'videos' in locals() else 0, len(videos) if 'videos' in locals() else 0)
     print('Очередь завершена. Для новых видео нажмите «Начать обработку».', flush=True)
 
 

@@ -15,7 +15,8 @@ def ass_color(color):
     return color[5:7] + color[3:5] + color[1:3]
 
 
-def write_ass(words, path, text_color='#FFFFFF', outline_color='#000000'):
+def write_ass(words, path, text_color='#FFFFFF', outline_color='#000000', options=None):
+    options = options or {}
     base = ass_color(text_color)
     outline = ass_color(outline_color)
     header = """[Script Info]
@@ -30,20 +31,26 @@ Style: Default,Arial,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     header = header.replace('&H00FFFFFF', '&H00' + base).replace('&H00000000', '&H00' + outline)
+    font = str(options.get('font', 'Arial')).replace(',', '').replace('\n', '')
+    size = int(options.get('font_size', 68))
+    margin = int(options.get('subtitle_margin', 290))
+    header = header.replace('Default,Arial,68,', f'Default,{font},{size},').replace(',290,1', f',{margin},1')
+    highlight = ass_color(options.get('highlight_color', '#FFFF00'))
     lines = [header]
     for offset in range(0, len(words), 3):
         group = words[offset:offset+3]
         for i, (start, end, _) in enumerate(group):
             if end <= start:
                 continue
-            text = ' '.join((r'{\c&H00FFFF&}' if j == i else '{\\c&H' + base + '&}') +
+            text = ' '.join(('{\\c&H' + highlight + '&}' if j == i else '{\\c&H' + base + '&}') +
                             word.replace('\\', '').replace('{', '').replace('}', '').replace('\n', ' ').upper()
                             for j, (_, _, word) in enumerate(group))
             lines.append(f'Dialogue: 0,{timestamp(start)},{timestamp(end)},Default,,0,0,0,,{text}\n')
     Path(path).write_text(''.join(lines), encoding='utf-8-sig')
 
 
-def generate(video, path, text_color='#FFFFFF', outline_color='#000000'):
+def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options=None):
+    options = options or {}
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
@@ -52,4 +59,4 @@ def generate(video, path, text_color='#FFFFFF', outline_color='#000000'):
                               download_root=str(Path(__file__).parent / 'models'))
     segments, _ = _model.transcribe(str(video), word_timestamps=True, vad_filter=True)
     words = [(w.start, w.end, w.word.strip()) for segment in segments for w in (segment.words or []) if w.word.strip()]
-    write_ass(words, path, text_color, outline_color)
+    write_ass(words, path, text_color, outline_color, options)

@@ -8,6 +8,7 @@ from tkinter import messagebox
 import re
 import traceback
 import bot
+import studio_tools
 import customtkinter as ctk
 ctk.set_appearance_mode("dark")
 
@@ -27,6 +28,7 @@ class App:
             saved = json.loads((bot.ROOT / 'settings.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             saved = {}
+        self.options = {**studio_tools.DEFAULTS, **saved.get('options', {})}
         self.mode_names = {'Всё сразу': 'all', 'Нарезка': 'split', 'Баннер + субтитры': 'banner'}
         self.mode = tk.StringVar(value=next((k for k,v in self.mode_names.items() if v == saved.get('mode')), 'Всё сразу'))
         self.length = tk.StringVar(value=str(saved.get('clip_seconds', 60)))
@@ -88,6 +90,9 @@ class App:
         self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
         self.log.tag_config('error', foreground='#ff8f9f')
         self.log.tag_config('success', foreground='#73dcb1')
+        self.progress_bar = ctk.CTkProgressBar(root, height=6, progress_color='#8b5cf6')
+        self.progress_bar.pack(fill='x', padx=32, pady=(12, 0))
+        self.progress_bar.set(0)
         footer = ctk.CTkFrame(root, fg_color='transparent')
         footer.pack(fill='x', padx=32, pady=22)
         ctk.CTkLabel(footer, text='Автостоп после очереди\nИсходники удаляются после успешной обработки', text_color='#8e96ac', justify='left', font=('Segoe UI', 11)).pack(side='left')
@@ -95,9 +100,29 @@ class App:
         self.stop_button.pack(side='right', padx=(12, 0))
         self.start_button = ctk.CTkButton(footer, text='▶  Начать обработку', width=210, height=46, corner_radius=13, fg_color='#8b5cf6', hover_color='#a078fa', font=('Segoe UI', 14, 'bold'), command=self.start)
         self.start_button.pack(side='right')
+        tools = ctk.CTkFrame(root, fg_color='transparent')
+        tools.pack(fill='x', padx=32, pady=(0,12))
+        for title, action in [('Оформление и пресеты', lambda: studio_tools.settings_window(self)), ('Предпросмотр видео',lambda: studio_tools.preview(self)), ('Добавить видео',self.add_files)]:
+            ctk.CTkButton(tools,text=title,height=32,command=action).pack(side='left',padx=(0,10))
+        try:
+            from tkinterdnd2 import DND_FILES
+            root.drop_target_register(DND_FILES)
+            root.dnd_bind('<<Drop>>', lambda event: studio_tools.import_files(self, root.tk.splitlist(event.data)))
+        except (AttributeError, tk.TclError):
+            self.append('Перетаскивание недоступно. Используйте «Добавить видео».')
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.append('Выбери режим, добавь видео и нажми «Начать обработку».')
         root.after(150, self.poll)
+
+    def add_files(self):
+        from tkinter import filedialog
+        studio_tools.import_files(self, filedialog.askopenfilenames(filetypes=[('Видео', '*.mp4 *.mov *.mkv *.webm *.avi *.m4v')]))
+
+    def save_settings(self):
+        (bot.ROOT/'settings.json').write_text(json.dumps({'clip_seconds':int(self.length.get()), 'mode':self.mode_names[self.mode.get()], **self.colors, 'options':self.options}), encoding='utf-8')
+
+    def report_progress(self, fraction, stage, completed, total):
+        self.messages.put(('progress', fraction, stage, completed, total))
 
     def draw_preview(self):
         self.preview.delete('all')
@@ -216,6 +241,8 @@ class App:
         pass
 
     def start(self):
+        if self.worker and self.worker.is_alive():
+            return
         try:
             seconds = int(self.length.get())
             if not 5 <= seconds <= 3600:
@@ -228,8 +255,8 @@ class App:
         if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return
-        (bot.ROOT / 'settings.json').write_text(json.dumps({'clip_seconds': seconds, 'mode': mode, **self.colors}), encoding='utf-8')
-        self.active_options = (mode, self.colors['text_color'], self.colors['outline_color'])
+        self.save_settings()
+        self.active_options = (mode, self.colors['text_color'], self.colors['outline_color'], dict(self.options), self.report_progress)
         self.mode_select.configure(state='disabled')
         for _, button in self.color_buttons:
             button.configure(state='disabled')
@@ -259,7 +286,14 @@ class App:
 
     def poll(self):
         while not self.messages.empty():
-            self.append(self.messages.get_nowait())
+            item = self.messages.get_nowait()
+            if isinstance(item, tuple):
+                _, fraction, stage, done, total = item
+                self.progress_bar.set(fraction)
+                self.status.configure(text=f'{done}/{total} · {round(fraction*100)}%')
+                self.root.title('BannerCut · ' + stage[:65])
+            else:
+                self.append(item)
         if self.worker is not None and not self.worker.is_alive():
             self.worker = None
             self.mode_select.configure(state='normal')
@@ -283,6 +317,11 @@ class App:
 
 
 if __name__ == '__main__':
-    root = ctk.CTk()
+    from tkinterdnd2 import TkinterDnD
+    class DropRoot(ctk.CTk, TkinterDnD.DnDWrapper):
+        def __init__(self):
+            super().__init__()
+            self.TkdndVersion = TkinterDnD._require(self)
+    root = DropRoot()
     App(root)
     root.mainloop()

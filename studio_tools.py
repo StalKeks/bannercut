@@ -1,0 +1,141 @@
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+from tkinter import filedialog, messagebox
+import customtkinter as ctk
+import bot
+
+DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format='original',
+                font='Arial', font_size=68, subtitle_margin=290, highlight_color='#FFFF00', source_policy='delete')
+
+
+def settings_window(app):
+    if app.worker and app.worker.is_alive():
+        messagebox.showinfo("Настройки", "Дождитесь окончания обработки."); return
+    window = ctk.CTkToplevel(app.root)
+    window.title('Оформление и пресеты')
+    window.geometry('620x700')
+    window.transient(app.root)
+    body = ctk.CTkScrollableFrame(window, corner_radius=16)
+    body.pack(fill='both', expand=True, padx=20, pady=20)
+    fields = {}
+    choices = {
+        'banner_position': {'По центру':'center','Сверху':'top','Снизу':'bottom'},
+        'format': {'Исходный':'original','9:16 · обрезка':'crop','9:16 · размытый фон':'blur'},
+        'source_policy': {'Сохранять':'keep','В архив':'archive','Удалять':'delete'},
+        'font': {x:x for x in ('Arial','Segoe UI','Impact','Verdana')},
+    }
+    labels = {'banner_size':'Ширина баннера, % (10–100)', 'banner_time':'Вставка на % ролика (1–99)',
+              'banner_position':'Положение баннера','format':'Формат видео','font':'Шрифт субтитров',
+              'font_size':'Размер шрифта (24–120)','subtitle_margin':'Отступ снизу (30–700)',
+              'highlight_color':'Цвет текущего слова · HEX','source_policy':'Исходники после обработки'}
+    for key, label in labels.items():
+        ctk.CTkLabel(body, text=label).pack(anchor='w', padx=10, pady=(12,4))
+        if key in choices:
+            mapping=choices[key]
+            value=next((k for k,v in mapping.items() if v==app.options[key]), next(iter(mapping)))
+            field=ctk.CTkOptionMenu(body, values=list(mapping))
+            field.set(value)
+        else:
+            field=ctk.CTkEntry(body, height=36)
+            field.insert(0,str(app.options[key]))
+        field.pack(fill='x', padx=10)
+        fields[key]=field
+
+    def collect():
+        import re
+        values={key:choices[key][field.get()] if key in choices else field.get() for key,field in fields.items()}
+        for key, lo, hi in [('banner_size',10,100),('banner_time',1,99),('font_size',24,120),('subtitle_margin',30,700)]:
+            values[key]=int(values[key])
+            if not lo<=values[key]<=hi: raise ValueError(labels[key])
+        if not re.fullmatch(r'#[0-9a-fA-F]{6}',values['highlight_color']):raise ValueError('Цвет: #RRGGBB')
+        return values
+
+    def apply():
+        try: app.options=collect()
+        except ValueError as error:
+            messagebox.showerror('Настройки',str(error),parent=window);return
+        app.save_settings()
+        window.destroy()
+
+    def save_preset():
+        try: values=collect()
+        except ValueError as error:
+            messagebox.showerror('Пресет',str(error),parent=window);return
+        path=filedialog.asksaveasfilename(parent=window,defaultextension='.json',initialdir=bot.ROOT/'presets',filetypes=[('Пресет','*.json')])
+        if path: Path(path).write_text(json.dumps({'options':values,'colors':app.colors,'clip_seconds':app.length.get(),'mode':app.mode.get()},ensure_ascii=False,indent=2),encoding='utf-8')
+
+    def load_preset():
+        path=filedialog.askopenfilename(parent=window,initialdir=bot.ROOT/'presets',filetypes=[('Пресет','*.json')])
+        if not path:return
+        try:
+            data=json.loads(Path(path).read_text(encoding='utf-8'))
+            values={**DEFAULTS,**data['options']}
+            for key,field in fields.items():
+                if key in choices: field.set(next(k for k,v in choices[key].items() if v==values[key]))
+                else: field.delete(0,'end');field.insert(0,str(values[key]))
+            collect()
+            from captions import ass_color
+            for color in data.get('colors',{}).values():ass_color(color)
+            app.colors.update(data.get('colors',{}))
+            app.length.set(str(data.get('clip_seconds',60)))
+            if data.get('mode') in app.mode_names:app.mode.set(data['mode'])
+            app.draw_preview()
+        except (ValueError,KeyError,StopIteration,TypeError) as error:messagebox.showerror('Пресет','Некорректный файл: '+str(error),parent=window)
+    (bot.ROOT/'presets').mkdir(exist_ok=True)
+    ctk.CTkButton(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
+    ctk.CTkButton(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
+    ctk.CTkButton(window,text='Применить',height=42,command=apply).pack(fill='x',padx=20,pady=(0,20))
+
+
+def import_files(app, paths):
+    if app.worker and app.worker.is_alive():
+        messagebox.showinfo('Импорт','Дождитесь окончания обработки.');return
+    destination='input' if app.mode.get()=='Баннер + субтитры' else 'long_input'
+    count=0
+    for name in paths:
+        source=Path(name)
+        if not source.is_file() or source.suffix.lower() not in bot.VIDEO:continue
+        target=bot.ROOT/destination/source.name
+        if source.resolve()==target.resolve():continue
+        if target.exists():
+            messagebox.showwarning('Импорт','Файл уже существует: '+source.name);continue
+        staged=target.with_suffix(target.suffix+'.copying')
+        try:
+            shutil.copy2(source,staged);staged.replace(target);count+=1
+        except OSError as error:messagebox.showerror('Импорт',str(error))
+    app.append(f'Добавлено видео: {count}. Папка: {destination}')
+
+
+def preview(app):
+    if app.worker and app.worker.is_alive():return
+    path=filedialog.askopenfilename(title='Видео для предпросмотра',filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm *.avi *.m4v')])
+    if not path:return
+    banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
+    if len(banners)!=1:
+        messagebox.showerror('Предпросмотр','Нужен один баннер в папке banner');return
+    options=dict(app.options);colors=dict(app.colors)
+    def work():
+        try:
+            app.write('Создание предпросмотра: 8 секунд исходного видео + реклама')
+            output=bot.ROOT/'preview.mp4'
+            with tempfile.TemporaryDirectory(dir=bot.ROOT) as d:
+                sample=Path(d)/'sample.mp4'
+                args=[bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-i',path,'-t','8','-c:v','libx264','-c:a','aac',str(sample)]
+                result=subprocess.run(args,capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                if result.returncode:raise ValueError(result.stderr)
+                subtitles=None
+                if bot.info(sample)[1]:
+                    from captions import generate
+                    subtitles=Path(d)/'subtitles.ass'
+                    generate(sample,subtitles,colors['text_color'],colors['outline_color'],options)
+                result=subprocess.run(bot.command(sample,banners[0],output,subtitles,options),capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                if result.returncode:raise ValueError(result.stderr)
+            app.write('Предпросмотр готов. Исходник сохранён.')
+            os.startfile(output)
+        except Exception as error:app.write('Ошибка предпросмотра: '+str(error))
+    app.worker=threading.Thread(target=work,daemon=True);app.worker.start()
