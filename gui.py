@@ -4,7 +4,8 @@ import queue
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox, colorchooser
+from tkinter import messagebox
+import re
 import traceback
 import bot
 import customtkinter as ctk
@@ -106,14 +107,79 @@ class App:
         self.preview.create_text(x, y, text='ТВОИ НОВЫЕ СУБТИТРЫ', fill=self.colors['text_color'], font=('Segoe UI', 17, 'bold'))
 
     def choose_color(self, key):
-        color = colorchooser.askcolor(self.colors[key], parent=self.root, title='Цвет субтитров')[1]
-        if color:
-            self.colors[key] = color.upper()
+        if getattr(self, 'color_window', None) is not None and self.color_window.winfo_exists():
+            self.color_window.lift()
+            return
+        window = ctk.CTkToplevel(self.root)
+        self.color_window = window
+        window.title('Цвет текста' if key == 'text_color' else 'Цвет обводки')
+        window.geometry('460x550')
+        window.resizable(False, False)
+        window.configure(fg_color='#0c0e14')
+        window.transient(self.root)
+        panel = ctk.CTkFrame(window, fg_color='transparent')
+        panel.pack(fill='both', expand=True, padx=26, pady=24)
+        ctk.CTkLabel(panel, text=window.title(), font=('Segoe UI', 22, 'bold')).pack(anchor='w')
+        ctk.CTkLabel(panel, text='Выбери оттенок для своих роликов', text_color='#8e96ac').pack(anchor='w', pady=(4, 18))
+        color = self.colors[key]
+        swatch = ctk.CTkFrame(panel, height=66, corner_radius=16, fg_color=color)
+        swatch.pack(fill='x', pady=(0, 18))
+        presets = ctk.CTkFrame(panel, fg_color='transparent')
+        presets.pack(fill='x', pady=(0, 16))
+        hex_value = tk.StringVar(value=color)
+        channels = [tk.DoubleVar(value=int(color[i:i+2], 16)) for i in (1, 3, 5)]
+        error = ctk.CTkLabel(panel, text='', text_color='#ff8f9f', height=18, font=('Segoe UI', 11))
+
+        def select(value):
+            value = value.strip().upper()
+            if not re.fullmatch(r'#[0-9A-F]{6}', value):
+                error.configure(text='Формат цвета: #RRGGBB, например #8B5CF6')
+                return False
+            hex_value.set(value)
+            for channel, index in zip(channels, (1, 3, 5)):
+                channel.set(int(value[index:index+2], 16))
+            swatch.configure(fg_color=value)
+            error.configure(text='')
+            return True
+
+        def slide(_=None):
+            select('#' + ''.join(f'{round(v.get()):02X}' for v in channels))
+
+        for i, value in enumerate(('#FFFFFF', '#000000', '#8B5CF6', '#FFFF00', '#FF597A', '#45D6AC', '#56B4FF', '#FFAC54')):
+            ctk.CTkButton(presets, text='', width=38, height=34, corner_radius=10,
+                          fg_color=value, hover_color=value, border_width=1, border_color='#414960',
+                          command=lambda v=value: select(v)).grid(row=0, column=i, padx=4)
+        for label, channel, tint in zip(('R', 'G', 'B'), channels, ('#ff597a', '#45d6ac', '#56b4ff')):
+            row = ctk.CTkFrame(panel, fg_color='transparent')
+            row.pack(fill='x', pady=6)
+            ctk.CTkLabel(row, text=label, width=24, text_color=tint, font=('Segoe UI', 13, 'bold')).pack(side='left')
+            ctk.CTkSlider(row, from_=0, to=255, number_of_steps=255, variable=channel,
+                          progress_color=tint, button_color=tint, button_hover_color=tint,
+                          command=slide).pack(side='left', fill='x', expand=True, padx=10)
+        entry = ctk.CTkEntry(panel, textvariable=hex_value, height=42, corner_radius=12,
+                             fg_color='#161a25', border_color='#353c50', font=('Consolas', 16))
+        entry.pack(fill='x', pady=(16, 0))
+        entry.bind('<Return>', lambda event: select(hex_value.get()))
+        entry.bind('<FocusOut>', lambda event: select(hex_value.get()))
+        error.pack(anchor='w', pady=(4, 8))
+
+        def apply():
+            if not select(hex_value.get()):
+                return
+            self.colors[key] = hex_value.get()
             for name, button in self.color_buttons:
                 if name == key:
-                    rgb = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
-                    button.configure(text_color=color)
+                    button.configure(text_color=self.colors[key])
             self.draw_preview()
+            window.destroy()
+
+        actions = ctk.CTkFrame(panel, fg_color='transparent')
+        actions.pack(fill='x', side='bottom')
+        ctk.CTkButton(actions, text='Отмена', width=125, height=42, corner_radius=12,
+                      fg_color='#242b3c', hover_color='#343f58', command=window.destroy).pack(side='left')
+        ctk.CTkButton(actions, text='Применить', width=210, height=42, corner_radius=12,
+                      fg_color='#8b5cf6', hover_color='#a078fa', command=apply).pack(side='right')
+        window.bind('<Escape>', lambda event: window.destroy())
 
     def show_help(self):
         if getattr(self, 'help_window', None) is not None and self.help_window.winfo_exists():
