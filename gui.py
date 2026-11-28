@@ -94,7 +94,7 @@ class App:
         self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
         self.log.tag_config('error', foreground='#ff8f9f')
         self.log.tag_config('success', foreground='#73dcb1')
-        self.progress_bar = ctk.CTkProgressBar(root, height=6, progress_color='#8b5cf6')
+        self.progress_bar = ctk.CTkProgressBar(root, height=6, fg_color='#242b3c', progress_color='#8b5cf6')
         self.progress_bar.grid(row=2, column=0, sticky='ew', padx=32, pady=(12, 0))
         self.progress_bar.set(0)
         footer = ctk.CTkFrame(root, fg_color='transparent')
@@ -264,6 +264,7 @@ class App:
         self.mode_select.configure(state='disabled')
         for _, button in self.color_buttons:
             button.configure(state='disabled')
+        self.progress_bar.set(0)
         self.stop.clear()
         self.start_button.configure(state='disabled')
         self.spin.configure(state='disabled')
@@ -294,7 +295,8 @@ class App:
             if isinstance(item, tuple):
                 _, fraction, stage, done, total = item
                 self.progress_bar.set(fraction)
-                self.status.configure(text=f'{done}/{total} · {round(fraction*100)}%')
+                label = 'Нарезка' if stage.startswith('Нарезка') else 'Обработка'
+                self.status.configure(text=f'{label} · {done}/{total} · {round(fraction*100)}%' if total else stage)
                 self.root.title('BannerCut · ' + stage[:65])
             else:
                 self.append(item)

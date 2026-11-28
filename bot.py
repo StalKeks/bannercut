@@ -116,10 +116,12 @@ def remove_processed_source(video, output, stamp, policy='delete'):
     return True
 
 
-def split_long_videos(observed, clip_seconds=60):
+def split_long_videos(observed, clip_seconds=60, progress=None):
+    progress = progress or (lambda *args: None)
     state_path = ROOT / 'split_processed.json'
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
-    for video in (ROOT / 'long_input').iterdir():
+    sources = [p for p in (ROOT / 'long_input').iterdir() if p.is_file() and p.suffix.lower() in VIDEO]
+    for source_index, video in enumerate(sources):
         if not video.is_file() or video.suffix.lower() not in VIDEO:
             continue
         stamp = (video.stat().st_size, video.stat().st_mtime_ns)
@@ -142,6 +144,7 @@ def split_long_videos(observed, clip_seconds=60):
         if observed.get(video.name) != stamp:
             observed[video.name] = stamp
             continue
+        progress(source_index / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources))
         print('Нарезка: ' + video.name, flush=True)
         try:
             duration, _ = info(video)
@@ -155,7 +158,8 @@ def split_long_videos(observed, clip_seconds=60):
                             '-t', str(min(clip_seconds, duration-index*clip_seconds)), '-map', '0:v:0', '-map', '0:a?',
                             '-c:v', 'libx264', '-preset', 'fast', '-crf', '20',
                             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(part)]
-                    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    part_duration = min(clip_seconds, duration-index*clip_seconds)
+                    result = render(args, part_duration, lambda fraction: progress((source_index + (index*clip_seconds + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)))
                     if result.returncode:
                         raise ValueError(result.stderr)
                     staged.append(part)
@@ -171,6 +175,7 @@ def split_long_videos(observed, clip_seconds=60):
                 saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
                 saved.replace(state_path)
                 print(f'Нарезано частей: {len(staged)}', flush=True)
+                progress((source_index+1)/max(1,len(sources)), 'Нарезка: ' + video.name, source_index+1, len(sources))
         except (ValueError, OSError) as error:
             print('Ошибка нарезки: ' + str(error), flush=True)
 
@@ -217,10 +222,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
     if mode in ('all', 'split'):
-        split_long_videos(long_observed, clip_seconds)
+        split_long_videos(long_observed, clip_seconds, progress)
         if stop.wait(2):
             return
-        split_long_videos(long_observed, clip_seconds)
+        split_long_videos(long_observed, clip_seconds, progress)
     if mode == 'split':
         progress(1, 'Нарезка завершена', 0, 0)
         print('Нарезка завершена. Части находятся в input.', flush=True)
