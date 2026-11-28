@@ -4,7 +4,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, colorchooser
 import traceback
 import bot
 
@@ -16,8 +16,8 @@ class App:
         self.stop = threading.Event()
         self.messages = queue.Queue()
         root.title('BannerCut')
-        root.geometry('920x740')
-        root.minsize(800, 660)
+        root.geometry('920x850')
+        root.minsize(800, 790)
         root.configure(bg='#101116')
         root.option_add('*Font', ('Segoe UI', 11))
         style = ttk.Style()
@@ -52,9 +52,11 @@ class App:
         ttk.Label(body, text='01  НАСТРОЙКИ НАРЕЗКИ', foreground='#9299ad', font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(28, 12))
         settings = bot.ROOT / 'settings.json'
         try:
-            seconds = json.loads(settings.read_text(encoding='utf-8')).get('clip_seconds', 60)
+            saved = json.loads(settings.read_text(encoding='utf-8'))
+            seconds = saved.get('clip_seconds', 60)
         except (OSError, ValueError):
             seconds = 60
+            saved = {}
         card = ttk.Frame(body, style='Card.TFrame', padding=20)
         card.pack(fill='x')
         row = ttk.Frame(card, style='Card.TFrame')
@@ -65,6 +67,19 @@ class App:
         self.spin.pack(side='right')
         ttk.Label(row, text='секунд', style='Card.TLabel', foreground='#9299ad').pack(side='right', padx=12)
         ttk.Label(card, text='Рекламная пауза добавляется сверх выбранной длины.', style='Card.TLabel', foreground='#9299ad').pack(anchor='w', pady=(12, 0))
+        self.mode_names = {'Всё сразу': 'all', 'Только нарезать длинные': 'split', 'Баннер в короткие видео': 'banner'}
+        self.mode = tk.StringVar(value=next((k for k, v in self.mode_names.items() if v == saved.get('mode')), 'Всё сразу'))
+        options = ttk.Frame(card, style='Card.TFrame')
+        options.pack(fill='x', pady=(14, 0))
+        self.mode_select = ttk.Combobox(options, textvariable=self.mode, values=list(self.mode_names), state='readonly', width=28)
+        self.mode_select.pack(side='left')
+        self.colors = {'text_color': saved.get('text_color', '#FFFFFF'), 'outline_color': saved.get('outline_color', '#000000')}
+        self.color_buttons = []
+        for key, label in [('text_color', 'Текст'), ('outline_color', 'Обводка')]:
+            button = tk.Button(options, text=label, bg=self.colors[key], fg='#111111' if key == 'text_color' else '#ffffff',
+                               relief='flat', padx=14, pady=8, command=lambda k=key: self.choose_color(k))
+            button.pack(side='left', padx=(10, 0))
+            self.color_buttons.append((key, button))
         ttk.Label(body, text='02  МЕДИА И РЕЗУЛЬТАТЫ', foreground='#9299ad', font=('Segoe UI', 9, 'bold')).pack(anchor='w', pady=(22, 12))
         folders = ttk.Frame(body)
         folders.pack(fill='x')
@@ -108,6 +123,15 @@ class App:
         self.closing = False
         self.append('Выберите длину части, положите один баннер и нажмите «Запустить».')
         root.after(150, self.poll)
+
+    def choose_color(self, key):
+        color = colorchooser.askcolor(self.colors[key], parent=self.root, title='Цвет субтитров')[1]
+        if color:
+            self.colors[key] = color.upper()
+            for name, button in self.color_buttons:
+                if name == key:
+                    rgb = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
+                    button.configure(bg=color, fg='#111111' if sum(rgb) > 380 else '#ffffff')
 
     def show_help(self):
         if getattr(self, 'help_window', None) is not None and self.help_window.winfo_exists():
@@ -161,10 +185,15 @@ class App:
             messagebox.showerror('Длительность', 'Введите целое число от 5 до 3600 секунд.')
             return
         banners = [p for p in (bot.ROOT / 'banner').iterdir() if p.suffix.lower() in bot.VIDEO | bot.IMAGE]
-        if len(banners) != 1:
+        mode = self.mode_names[self.mode.get()]
+        if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return
-        (bot.ROOT / 'settings.json').write_text(json.dumps({'clip_seconds': seconds}), encoding='utf-8')
+        (bot.ROOT / 'settings.json').write_text(json.dumps({'clip_seconds': seconds, 'mode': mode, **self.colors}), encoding='utf-8')
+        self.active_options = (mode, self.colors['text_color'], self.colors['outline_color'])
+        self.mode_select.configure(state='disabled')
+        for _, button in self.color_buttons:
+            button.configure(state='disabled')
         self.stop.clear()
         self.start_button.configure(state='disabled')
         self.spin.configure(state='disabled')
@@ -177,7 +206,7 @@ class App:
         stdout, stderr = sys.stdout, sys.stderr
         sys.stdout = sys.stderr = self
         try:
-            bot.main(self.stop, seconds)
+            bot.main(self.stop, seconds, *self.active_options)
         except Exception:
             self.write(traceback.format_exc())
         finally:
@@ -194,6 +223,9 @@ class App:
             self.append(self.messages.get_nowait())
         if self.worker is not None and not self.worker.is_alive():
             self.worker = None
+            self.mode_select.configure(state='readonly')
+            for _, button in self.color_buttons:
+                button.configure(state='normal')
             self.start_button.configure(state='normal')
             self.spin.configure(state='normal')
             self.stop_button.configure(state='disabled')

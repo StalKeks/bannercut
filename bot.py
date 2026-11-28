@@ -159,7 +159,9 @@ def cleanup_long_sources():
                 print('Не удалось удалить длинный исходник: ' + str(error), flush=True)
 
 
-def main(stop=None, clip_seconds=60):
+def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_color="#000000"):
+    if mode not in ("all", "split", "banner"):
+        raise ValueError("Неизвестный режим")
     import threading
     stop = stop or threading.Event()
     if not 5 <= clip_seconds <= 3600:
@@ -171,8 +173,15 @@ def main(stop=None, clip_seconds=60):
     observed = {}
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
-    while not stop.is_set():
+    if mode in ('all', 'split'):
         split_long_videos(long_observed, clip_seconds)
+        if stop.wait(2):
+            return
+        split_long_videos(long_observed, clip_seconds)
+    if mode == 'split':
+        print('Нарезка завершена. Части находятся в input.', flush=True)
+        return
+    if not stop.is_set():
         banners = [p for p in (ROOT / 'banner').iterdir() if p.suffix.lower() in IMAGE | VIDEO]
         if len(banners) == 1:
             banner = banners[0]
@@ -182,12 +191,9 @@ def main(stop=None, clip_seconds=60):
                 if video.suffix.lower() not in VIDEO:
                     continue
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v6')
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v7', text_color, outline_color)
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 if state.get(video.name) == key:
-                    continue
-                if observed.get(video.name) != stamp:
-                    observed[video.name] = stamp
                     continue
                 output = ROOT / 'output' / (video.name + '.mp4')
                 temp = output.with_suffix('.partial.mp4')
@@ -199,7 +205,7 @@ def main(stop=None, clip_seconds=60):
                             from captions import generate
                             captions = Path(caption_dir) / 'subtitles.ass'
                             print('Распознавание речи: ' + video.name, flush=True)
-                            generate(video, captions)
+                            generate(video, captions, text_color, outline_color)
                         result = subprocess.run(command(video, banner, temp, captions), capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 except (ValueError, RuntimeError, OSError) as error:
                     print(error, flush=True)
@@ -219,7 +225,7 @@ def main(stop=None, clip_seconds=60):
                 remove_processed_source(video, output, stamp)
                 print('Готово: ' + output.name, flush=True)
         cleanup_long_sources()
-        stop.wait(5)
+    print('Очередь завершена. Для новых видео нажмите «Начать обработку».', flush=True)
 
 
 if __name__ == '__main__':
