@@ -167,7 +167,7 @@ def main(stop=None, clip_seconds=60):
     for folder in ('input', 'banner', 'output', 'long_input'):
         (ROOT / folder).mkdir(exist_ok=True)
     state_path = ROOT / 'processed.json'
-    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
     observed = {}
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
