@@ -52,7 +52,7 @@
 
 ### Главное окно
 
-![Главное окно BannerCut](docs/screenshots/main-82f4f47f.png)
+![Главное окно BannerCut](docs/screenshots/main-b6f458be.png)
 
 ### Настройки оформления
 
@@ -89,7 +89,7 @@ TSmiSC5LryAif9cKTB1AdUVBCUbybaYz9m
 
 ### Редактор субтитров
 
-![Построчный редактор с защищёнными таймкодами](docs/screenshots/editor-a29a51a5.png)
+![Построчный редактор с защищёнными таймкодами](docs/screenshots/editor-7878aaaa.png)
 
 ## Удобство в 0.4
 
