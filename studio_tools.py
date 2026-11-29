@@ -25,13 +25,13 @@ def settings_window(app):
     window.title('Оформление и пресеты')
     window.geometry('1080x780')
     window.minsize(980,700)
-    window.configure(fg_color='#0c0f12')
+    window.configure(fg_color='#0e1014')
     content=ctk.CTkFrame(window,fg_color='transparent')
     window.grid_columnconfigure(0, weight=1)
     window.grid_rowconfigure(0, weight=1)
     content.grid(row=0, column=0, sticky='nsew')
     window.transient(app.root)
-    body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#171e1a')
+    body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#191d25')
     body.pack(side='left', fill='both', padx=20, pady=20)
     fields = {}
     sections={name:ctk.CTkFrame(body,fg_color='transparent') for name in ('Видео','Субтитры','Поведение')}

@@ -33,9 +33,9 @@ class App:
         self.log=None
         self.log_history=[]
         root.title('BannerCut')
-        root.geometry('1100x760')
+        root.geometry('1120x780')
         root.minsize(940,680)
-        root.configure(fg_color='#0c0f12')
+        root.configure(fg_color='#0e1014')
         root.grid_columnconfigure(1,weight=1)
         root.grid_rowconfigure(0,weight=1)
         try:
@@ -47,65 +47,54 @@ class App:
         self.length=tk.StringVar(value=str(saved.get('clip_seconds',60)))
         self.colors={'text_color':saved.get('text_color','#FFFFFF'),'outline_color':saved.get('outline_color','#000000')}
         for folder in ('input','output','banner','long_input'):(bot.ROOT/folder).mkdir(exist_ok=True)
-        sidebar=ctk.CTkFrame(root,width=184,corner_radius=0,fg_color='#12171b')
+        sidebar=ctk.CTkFrame(root,width=184,corner_radius=0,fg_color='#14171d')
         sidebar.grid(row=0,column=0,sticky='ns');sidebar.grid_propagate(False)
         sidebar.grid_columnconfigure(0,weight=1);sidebar.grid_rowconfigure(8,weight=1)
         brand=ctk.CTkFrame(sidebar,fg_color='transparent');brand.grid(row=0,column=0,sticky='ew',padx=20,pady=(28,36))
-        ctk.CTkLabel(brand,text='b /',font=('Segoe UI',31,'bold'),text_color='#c0ed89').pack(anchor='w')
-        ctk.CTkLabel(brand,text='BANNERCUT',font=('Segoe UI',13,'bold'),text_color='#ecf0e9').pack(anchor='w',pady=(4,0))
-        ctk.CTkLabel(sidebar,text='РАБОЧЕЕ ПРОСТРАНСТВО',font=('Segoe UI',8,'bold'),text_color='#77847f').grid(row=1,column=0,padx=20,sticky='w',pady=(0,10))
+        ctk.CTkLabel(brand,text='BANNERCUT',font=('Segoe UI',17,'bold'),text_color='#eaecf4').pack(anchor='w',pady=(4,0))
+        ctk.CTkLabel(sidebar,text='РАБОЧЕЕ ПРОСТРАНСТВО',font=('Segoe UI',8,'bold'),text_color='#7c7e86').grid(row=1,column=0,padx=20,sticky='w',pady=(0,10))
         for row,(title,action) in enumerate([('Студия',lambda:None),('Очередь',self.show_queue),('Оформление',lambda:studio_tools.settings_window(self)),('Результаты ↗',lambda:open_path(bot.ROOT/'output'))],2):
-            Button(sidebar,text=title,anchor='w',width=144,height=42,fg_color='#29392d' if row==2 else 'transparent',hover_color='#253029',text_color='#c0ed89' if row==2 else '#b3beb8',command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=3)
+            Button(sidebar,text=title,anchor='w',width=144,height=42,fg_color='#2e3038' if row==2 else 'transparent',hover_color='#282a32',text_color='#c4cfff' if row==2 else '#b6b8c0',command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=3)
         for row,(title,action) in enumerate([('Папки проекта',self.show_files),('Продолжить очередь',self.resume_queue),('Помощь',self.show_help),('Обновления',lambda:updates.check(self))],9):
-            Button(sidebar,text=title,anchor='w',height=32,fg_color='transparent',hover_color='#253029',text_color='#8c9993',font=('Segoe UI',11),command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=2)
-        ctk.CTkLabel(sidebar,text='ЛОКАЛЬНО · БЕЗ ОБЛАКА',font=('Segoe UI',8,'bold'),text_color='#61716a').grid(row=13,column=0,padx=20,pady=(14,24),sticky='w')
+            Button(sidebar,text=title,anchor='w',height=32,fg_color='transparent',hover_color='#282a32',text_color='#91939b',font=('Segoe UI',11),command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=2)
+        ctk.CTkLabel(sidebar,text='ЛОКАЛЬНО · БЕЗ ОБЛАКА',font=('Segoe UI',8,'bold'),text_color='#676971').grid(row=13,column=0,padx=20,pady=(14,24),sticky='w')
         shell=ctk.CTkFrame(root,fg_color='transparent');shell.grid(row=0,column=1,sticky='nsew',padx=30,pady=24)
         shell.grid_columnconfigure(0,weight=1);shell.grid_rowconfigure(2,weight=1)
         header=ctk.CTkFrame(shell,fg_color='transparent');header.grid(row=0,column=0,sticky='ew',pady=(0,22))
-        ctk.CTkLabel(header,text='СТУДИЯ  /  НОВЫЙ ЭКСПОРТ',text_color='#82918a',font=('Segoe UI',10,'bold')).pack(side='left')
-        self.status=ctk.CTkLabel(header,text='● Готов к работе',text_color='#b6c7b9',font=('Segoe UI',10),fg_color='#1b2620',corner_radius=14,height=28,padx=12);self.status.pack(side='right')
+        ctk.CTkLabel(header,text='СТУДИЯ  /  НОВЫЙ ЭКСПОРТ',text_color='#888a92',font=('Segoe UI',10,'bold')).pack(side='left')
+        self.status=ctk.CTkLabel(header,text='● Готов к работе',text_color='#bbbdc5',font=('Segoe UI',10),fg_color='#1e2028',corner_radius=14,height=28,padx=12);self.status.pack(side='right')
         intro=ctk.CTkFrame(shell,fg_color='transparent');intro.grid(row=1,column=0,sticky='ew',pady=(0,24))
-        ctk.CTkLabel(intro,text='Из исходника —\nв готовые ролики.',font=('Segoe UI',29,'bold'),text_color='#eef2e9',justify='left').pack(anchor='w')
-        ctk.CTkLabel(intro,text='Видео, баннер и субтитры — в одном потоке.',text_color='#88998f',font=('Segoe UI',12)).pack(anchor='w',pady=(10,0))
+        ctk.CTkLabel(intro,text='Новый экспорт',font=('Segoe UI',30,'bold'),text_color='#eceef6',justify='left').pack(anchor='w')
+        ctk.CTkLabel(intro,text='Добавь исходники и проверь оформление перед запуском.',text_color='#8e9098',font=('Segoe UI',12)).pack(anchor='w',pady=(10,0))
         content=ctk.CTkFrame(shell,fg_color='transparent');content.grid(row=2,column=0,sticky='nsew')
         content.grid_columnconfigure(0,weight=3,uniform='workspace');content.grid_columnconfigure(1,weight=2,uniform='workspace');content.grid_rowconfigure(0,weight=1)
         left=ctk.CTkFrame(content,fg_color='transparent');left.grid(row=0,column=0,sticky='nsew',padx=(0,18));left.grid_columnconfigure(0,weight=1);left.grid_rowconfigure(0,weight=1)
-        drop=ctk.CTkFrame(left,fg_color='#171f1c',corner_radius=20,border_width=1,border_color='#344537');drop.grid(row=0,column=0,sticky='nsew',pady=(0,16))
-        ctk.CTkLabel(drop,text='↗',font=('Segoe UI',34),text_color='#c0ed89').pack(pady=(16,2))
-        ctk.CTkLabel(drop,text='Твои исходники — сюда',font=('Segoe UI',17,'bold'),text_color='#edf2e9').pack()
-        ctk.CTkLabel(drop,text='Перетащи видео в окно или выбери файлы',font=('Segoe UI',11),text_color='#8a9b90').pack(pady=(6,14))
-        Button(drop,text='+  Добавить видео',width=180,height=38,fg_color='#c0ed89',hover_color='#d1f5aa',text_color='#172014',command=self.add_files).pack(pady=(0,16))
-        self.media_summary=ctk.CTkLabel(drop,text='',text_color='#81928a',font=('Segoe UI',10));self.media_summary.pack(pady=(0,12))
-        recipe=ctk.CTkFrame(left,fg_color='#171c20',corner_radius=18);recipe.grid(row=1,column=0,sticky='ew')
+        drop=ctk.CTkFrame(left,fg_color='#191d25',corner_radius=20,border_width=1,border_color='#393b43');drop.grid(row=0,column=0,sticky='nsew',pady=(0,16))
+        ctk.CTkLabel(drop,text='↗',font=('Segoe UI',34),text_color='#4566d5').pack(pady=(16,2))
+        ctk.CTkLabel(drop,text='Твои исходники — сюда',font=('Segoe UI',17,'bold'),text_color='#ebedf5').pack()
+        ctk.CTkLabel(drop,text='Перетащи видео в окно или выбери файлы',font=('Segoe UI',11),text_color='#90929a').pack(pady=(6,14))
+        Button(drop,text='+  Добавить видео',width=180,height=38,fg_color='#4566d5',hover_color='#5678e5',text_color='#ffffff',command=self.add_files).pack(pady=(0,16))
+        self.media_summary=ctk.CTkLabel(drop,text='',text_color='#888a92',font=('Segoe UI',10));self.media_summary.pack(pady=(0,12))
+        recipe=ctk.CTkFrame(left,fg_color='#191d25',corner_radius=18);recipe.grid(row=1,column=0,sticky='ew')
         mode_row=ctk.CTkFrame(recipe,fg_color='transparent');mode_row.pack(fill='x',padx=18,pady=(15,12))
-        ctk.CTkLabel(mode_row,text='Сценарий',font=('Segoe UI',12),text_color='#a1afa7').pack(side='left')
-        self.mode_select=ctk.CTkOptionMenu(mode_row,values=list(self.mode_names),variable=self.mode,width=190,height=34,fg_color='#252f2b',button_color='#303e35',button_hover_color='#3e5044',dropdown_fg_color='#1c2721',dropdown_hover_color='#344537');self.mode_select.pack(side='right')
+        ctk.CTkLabel(mode_row,text='Сценарий',font=('Segoe UI',12),text_color='#a6a8b0').pack(side='left')
+        self.mode_select=ctk.CTkOptionMenu(mode_row,values=list(self.mode_names),variable=self.mode,width=190,height=34,fg_color='#282a32',button_color='#34363e',button_hover_color='#44464e',dropdown_fg_color='#1f2129',dropdown_hover_color='#393b43');self.mode_select.pack(side='right')
         length_row=ctk.CTkFrame(recipe,fg_color='transparent');length_row.pack(fill='x',padx=18,pady=(0,14))
-        ctk.CTkLabel(length_row,text='Длина части',font=('Segoe UI',12),text_color='#a1afa7').pack(side='left')
-        ctk.CTkLabel(length_row,text='сек',text_color='#76897c',font=('Segoe UI',11)).pack(side='right',padx=(8,0))
-        self.spin=ctk.CTkEntry(length_row,textvariable=self.length,width=66,height=34,fg_color='#101613',border_color='#344537',border_width=1,corner_radius=8,justify='center',font=('Segoe UI',15,'bold'));self.spin.pack(side='right')
-        ctk.CTkLabel(recipe,text='Реклама добавляется сверх выбранной длины',text_color='#6f8276',font=('Segoe UI',10)).pack(anchor='w',padx=18,pady=(0,14))
-        look=ctk.CTkFrame(content,fg_color='#171c20',corner_radius=20);look.grid(row=0,column=1,sticky='nsew')
-        ctk.CTkLabel(look,text='Оформление',font=('Segoe UI',18,'bold'),text_color='#e6ece3').pack(anchor='w',padx=20,pady=(16,4))
-        ctk.CTkLabel(look,height=18,text='Текущие параметры экспорта',font=('Segoe UI',11),text_color='#82968a').pack(anchor='w',padx=20,pady=(0,12))
-        details=ctk.CTkFrame(look,fg_color='transparent');details.pack(fill='both',expand=True,padx=20)
-        self.style_values={}
-        for key,title in [('format','Формат'),('banner','Баннер'),('position','Расположение'),('font','Шрифт')]:
-            row=ctk.CTkFrame(details,fg_color='transparent');row.pack(fill='x',pady=5)
-            ctk.CTkLabel(row,text=title,text_color='#819389',font=('Segoe UI',11)).pack(side='left')
-            value=ctk.CTkLabel(row,text='',text_color='#dce7d9',font=('Segoe UI',12,'bold'),anchor='e',wraplength=170,justify='right');value.pack(side='right');self.style_values[key]=value
-        swatches=ctk.CTkFrame(look,fg_color='transparent');swatches.pack(fill='x',padx=20,pady=(8,8))
+        ctk.CTkLabel(length_row,text='Длина части',font=('Segoe UI',12),text_color='#a6a8b0').pack(side='left')
+        ctk.CTkLabel(length_row,text='сек',text_color='#7c7e86',font=('Segoe UI',11)).pack(side='right',padx=(8,0))
+        self.spin=ctk.CTkEntry(length_row,textvariable=self.length,width=66,height=34,fg_color='#11141a',border_color='#393b43',border_width=1,corner_radius=8,justify='center',font=('Segoe UI',15,'bold'));self.spin.pack(side='right')
+        ctk.CTkLabel(recipe,text='Реклама добавляется сверх выбранной длины',text_color='#767880',font=('Segoe UI',10)).pack(anchor='w',padx=18,pady=(0,14))
+        look=ctk.CTkFrame(content,fg_color='#191d25',corner_radius=20);look.grid(row=0,column=1,sticky='nsew')
+        from live_preview import LivePreview
         self.color_buttons=[]
-        ctk.CTkLabel(swatches,text='Цвета субтитров',font=('Segoe UI',11),text_color='#82968a').pack(side='left')
-        for key,label in [('text_color','Aa'),('outline_color','◯')]:
-            button=Button(swatches,text=label,width=36,height=28,command=lambda k=key:self.choose_color(k));button.pack(side='right',padx=(6,0));self.color_buttons.append((key,button))
-        Button(look,text='Изменить настройки  →',height=38,fg_color='#263229',hover_color='#36483a',text_color='#c0d1c0',command=lambda:studio_tools.settings_window(self)).pack(side='bottom',fill='x',padx=20,pady=(0,16))
-        self.draw_preview()
+        self.live_preview=LivePreview(look,self,lambda:dict(self.options),compact=True)
+        self.preview_key=None
+        Button(look,text='Настройки оформления',height=36,command=lambda:studio_tools.settings_window(self)).pack(side='bottom',fill='x',padx=16,pady=(0,14))
         bottom=ctk.CTkFrame(shell,fg_color='transparent');bottom.grid(row=3,column=0,sticky='ew',pady=(20,0));bottom.grid_columnconfigure(0,weight=1)
-        self.stage_label=ctk.CTkLabel(bottom,text='Готов к следующему ролику',text_color='#9bad9f',font=('Segoe UI',11),anchor='w');self.stage_label.grid(row=0,column=0,sticky='ew',padx=(0,20))
-        self.progress_bar=ctk.CTkProgressBar(bottom,height=4,fg_color='#26312b',progress_color='#c0ed89');self.progress_bar.grid(row=1,column=0,sticky='ew',padx=(0,20),pady=(8,8));self.progress_bar.set(0)
-        self.stop_button=Button(bottom,text='■',width=44,height=44,fg_color='#26302b',hover_color='#39433d',text_color='#a3b5a5',state='disabled',command=self.request_stop);self.stop_button.grid(row=0,column=1,rowspan=2,padx=(0,10))
-        self.start_button=Button(bottom,text='Создать ролики  →',width=186,height=44,fg_color='#c0ed89',hover_color='#d1f5aa',text_color='#172014',font=('Segoe UI',13,'bold'),command=self.start);self.start_button.grid(row=0,column=2,rowspan=2)
+        self.stage_label=ctk.CTkLabel(bottom,text='Готов к следующему ролику',text_color='#a0a2aa',font=('Segoe UI',11),anchor='w');self.stage_label.grid(row=0,column=0,sticky='ew',padx=(0,20))
+        self.progress_bar=ctk.CTkProgressBar(bottom,height=4,fg_color='#292b33',progress_color='#4566d5');self.progress_bar.grid(row=1,column=0,sticky='ew',padx=(0,20),pady=(8,8));self.progress_bar.set(0)
+        self.stop_button=Button(bottom,text='■',width=44,height=44,fg_color='#292b33',hover_color='#3c3e46',text_color='#a8aab2',state='disabled',command=self.request_stop);self.stop_button.grid(row=0,column=1,rowspan=2,padx=(0,10))
+        self.start_button=Button(bottom,text='Создать ролики  →',width=186,height=44,fg_color='#4566d5',hover_color='#5678e5',text_color='#ffffff',font=('Segoe UI',13,'bold'),command=self.start);self.start_button.grid(row=0,column=2,rowspan=2)
         root.protocol('WM_DELETE_WINDOW',self.close)
         try:
             from tkinterdnd2 import DND_FILES
@@ -126,24 +115,24 @@ class App:
 
     def show_files(self):
         if getattr(self,'files_window',None) is not None and self.files_window.winfo_exists():self.files_window.lift();return
-        window=ctk.CTkToplevel(self.root);self.files_window=window;window.title('Папки проекта');window.geometry('440x380');window.configure(fg_color='#0c0f12');window.transient(self.root)
+        window=ctk.CTkToplevel(self.root);self.files_window=window;window.title('Папки проекта');window.geometry('440x380');window.configure(fg_color='#0e1014');window.transient(self.root)
         ctk.CTkLabel(window,text='Всё на своих местах',font=('Segoe UI',23,'bold')).pack(anchor='w',padx=24,pady=(22,16))
         for folder,title in [('long_input','Длинные исходники'),('input','Короткие видео'),('banner','Рекламный баннер'),('output','Готовые ролики')]:
-            Button(window,text=title+'  ↗',anchor='w',height=48,fg_color='#1c2721',hover_color='#303f34',command=lambda f=folder:open_path(bot.ROOT/f)).pack(fill='x',padx=24,pady=5)
+            Button(window,text=title+'  ↗',anchor='w',height=48,fg_color='#1f2129',hover_color='#34363e',command=lambda f=folder:open_path(bot.ROOT/f)).pack(fill='x',padx=24,pady=5)
 
     def show_queue(self):
         if self.queue_window is not None and self.queue_window.winfo_exists():self.queue_window.deiconify();self.queue_window.lift();return
-        window=ctk.CTkToplevel(self.root);self.queue_window=window;window.title('Очередь · BannerCut');window.geometry('620x540');window.minsize(540,420);window.configure(fg_color='#0c0f12');window.transient(self.root)
+        window=ctk.CTkToplevel(self.root);self.queue_window=window;window.title('Очередь · BannerCut');window.geometry('620x540');window.minsize(540,420);window.configure(fg_color='#0e1014');window.transient(self.root)
         top=ctk.CTkFrame(window,fg_color='transparent');top.pack(fill='x',padx=22,pady=(20,10))
         ctk.CTkLabel(top,text='Твои ролики',font=('Segoe UI',23,'bold')).pack(side='left')
-        ctk.CTkLabel(top,text='ОЧЕРЕДЬ ЭКСПОРТА',font=('Segoe UI',9,'bold'),text_color='#85998a').pack(side='right')
-        self.queue_status=ctk.CTkLabel(window,text=self.stage_label.cget('text'),text_color='#8b9e8f',font=('Segoe UI',10),anchor='w')
+        ctk.CTkLabel(top,text='ОЧЕРЕДЬ ЭКСПОРТА',font=('Segoe UI',9,'bold'),text_color='#8b8d95').pack(side='right')
+        self.queue_status=ctk.CTkLabel(window,text=self.stage_label.cget('text'),text_color='#91939b',font=('Segoe UI',10),anchor='w')
         self.queue_status.pack(fill='x',padx=24,pady=(0,6))
-        self.queue_progress=ctk.CTkProgressBar(window,height=3,fg_color='#26312b',progress_color='#c0ed89');self.queue_progress.pack(fill='x',padx=24,pady=(0,4));self.queue_progress.set(self.progress_bar.get())
-        tabs=ctk.CTkTabview(window,fg_color='#121915');tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
+        self.queue_progress=ctk.CTkProgressBar(window,height=3,fg_color='#292b33',progress_color='#4566d5');self.queue_progress.pack(fill='x',padx=24,pady=(0,4));self.queue_progress.set(self.progress_bar.get())
+        tabs=ctk.CTkTabview(window,fg_color='#12151b');tabs.pack(fill='both',expand=True,padx=18,pady=(0,18))
         self.queue_view=QueueView(tabs.add('Ролики'),self);self.queue_view.pack(fill='both',expand=True)
-        self.log=ctk.CTkTextbox(tabs.add('Журнал'),fg_color='#121915',text_color='#b7c7b9',font=('Consolas',11),wrap='word');self.log.pack(fill='both',expand=True)
-        self.log.tag_config('error',foreground='#eea398');self.log.tag_config('success',foreground='#c0ed89')
+        self.log=ctk.CTkTextbox(tabs.add('Журнал'),fg_color='#12151b',text_color='#bbbdc5',font=('Consolas',11),wrap='word');self.log.pack(fill='both',expand=True)
+        self.log.tag_config('error',foreground='#eea398');self.log.tag_config('success',foreground='#4566d5')
         for line in self.log_history:self.log.insert('end',line+'\n')
         self.log.configure(state='disabled')
         def close_queue():
@@ -191,20 +180,19 @@ class App:
         for key,button in getattr(self,'color_buttons',[]):
             color=self.colors[key]
             rgb=[int(color[i:i+2],16) for i in (1,3,5)]
-            button.configure(fg_color=color,hover_color=color,text_color='#132013' if sum(rgb)>380 else '#e5efe1',border_width=1,border_color='#4a5e4f')
+            button.configure(fg_color=color,hover_color=color,text_color='#ffffff' if sum(rgb)>380 else '#e5e7ef',border_width=1,border_color='#50525a')
 
     def draw_preview(self):
-        self.update_color_buttons()
-        if not hasattr(self,'style_values'):return
-        values={'format':{'original':'Как у исходника','crop':'9:16 · обрезка','blur':'9:16 · размытый фон'}.get(self.options.get('format'),'Как у исходника'),
-                'position':{'top':'Сверху','bottom':'Снизу','center':'По центру'}.get(self.options.get('banner_position'),'По центру')+' · '+str(self.options.get('banner_size',60))+'%',
-                'font':str(self.options.get('font','Arial'))+' · '+str(self.options.get('font_size',68)), 'banner':'Не добавлен'}
-        try:
-            files=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
-            if len(files)==1:values['banner']=files[0].name if len(files[0].name)<32 else files[0].name[:29]+'…'
-            elif len(files)>1:values['banner']='Оставь один файл'
-        except OSError:pass
-        for key,value in values.items():self.style_values[key].configure(text=value)
+        if not hasattr(self,'live_preview'):return
+        preview=self.live_preview
+        if preview.source is None or not preview.source.exists():
+            preview.source=next((p for folder in ('input','long_input') for p in (bot.ROOT/folder).iterdir() if p.suffix.lower() in bot.VIDEO),None)
+        files=[preview.source] if preview.source is not None else []
+        files += [p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
+        key=(tuple((str(p),p.stat().st_mtime_ns) for p in files if p.exists()),json.dumps(self.options,sort_keys=True),tuple(self.colors.items()))
+        if key!=self.preview_key:
+            self.preview_key=key
+            preview.request()
 
     def choose_color(self, key):
         if getattr(self, 'color_window', None) is not None and self.color_window.winfo_exists():
@@ -215,12 +203,12 @@ class App:
         window.title('Цвет текста' if key == 'text_color' else 'Цвет обводки')
         window.geometry('460x550')
         window.resizable(False, False)
-        window.configure(fg_color='#0c0f12')
+        window.configure(fg_color='#0e1014')
         window.transient(self.root)
         panel = ctk.CTkFrame(window, fg_color='transparent')
         panel.pack(fill='both', expand=True, padx=26, pady=24)
         ctk.CTkLabel(panel, text=window.title(), font=('Segoe UI', 22, 'bold')).pack(anchor='w')
-        ctk.CTkLabel(panel, text='Выбери оттенок для своих роликов', text_color='#8b9e8f').pack(anchor='w', pady=(4, 18))
+        ctk.CTkLabel(panel, text='Выбери оттенок для своих роликов', text_color='#91939b').pack(anchor='w', pady=(4, 18))
         color = self.colors[key]
         swatch = ctk.CTkFrame(panel, height=66, corner_radius=16, fg_color=color)
         swatch.pack(fill='x', pady=(0, 18))
@@ -257,7 +245,7 @@ class App:
                           progress_color=tint, button_color=tint, button_hover_color=tint,
                           command=slide).pack(side='left', fill='x', expand=True, padx=10)
         entry = ctk.CTkEntry(panel, textvariable=hex_value, height=42, corner_radius=12,
-                             fg_color='#171e1a', border_color='#353c50', font=('Consolas', 16))
+                             fg_color='#191d25', border_color='#353c50', font=('Consolas', 16))
         entry.pack(fill='x', pady=(16, 0))
         entry.bind('<Return>', lambda event: select(hex_value.get()))
         entry.bind('<FocusOut>', lambda event: select(hex_value.get()))
@@ -276,9 +264,9 @@ class App:
         actions = ctk.CTkFrame(panel, fg_color='transparent')
         actions.pack(fill='x', side='bottom')
         Button(actions, text='Отмена', width=125, height=42, corner_radius=12,
-                      fg_color='#25332a', hover_color='#344a3b', command=window.destroy).pack(side='left')
+                      fg_color='#292b33', hover_color='#3c3e46', command=window.destroy).pack(side='left')
         Button(actions, text='Применить', width=210, height=42, corner_radius=12,
-                      fg_color='#c0ed89', hover_color='#d1f5aa', command=apply).pack(side='right')
+                      fg_color='#4566d5', hover_color='#5678e5', command=apply).pack(side='right')
         window.bind('<Escape>', lambda event: window.destroy())
 
     def show_help(self):
@@ -289,14 +277,14 @@ class App:
         self.help_window = window
         window.title('Как пользоваться · BannerCut')
         window.geometry('700x650')
-        window.configure(fg_color='#0c0f12')
+        window.configure(fg_color='#0e1014')
         window.transient(self.root)
         ctk.CTkLabel(window, text='Всё о BannerCut', font=('Segoe UI', 24, 'bold')).pack(anchor='w', padx=26, pady=24)
-        text = ctk.CTkTextbox(window, fg_color='#171e1a', corner_radius=16, wrap='word', font=('Segoe UI', 14))
+        text = ctk.CTkTextbox(window, fg_color='#191d25', corner_radius=16, wrap='word', font=('Segoe UI', 14))
         text.pack(fill='both', expand=True, padx=26)
         text.insert('1.0', (bot.RESOURCE / 'GUIDE.txt').read_text(encoding='utf-8'))
         text.configure(state='disabled')
-        Button(window, text='Понятно', height=42, corner_radius=12, fg_color='#c0ed89', command=window.destroy).pack(anchor='e', padx=26, pady=20)
+        Button(window, text='Понятно', height=42, corner_radius=12, fg_color='#4566d5', command=window.destroy).pack(anchor='e', padx=26, pady=20)
         window.bind('<Escape>', lambda event: window.destroy())
 
     def append(self,text):
@@ -397,7 +385,7 @@ class App:
             self.start_button.configure(state='normal')
             self.spin.configure(state='normal')
             self.stop_button.configure(state='disabled')
-            self.status.configure(text='●  Остановлен', text_color='#8b9e8f')
+            self.status.configure(text='●  Остановлен', text_color='#91939b')
             if self.closing:
                 self.root.destroy()
                 return

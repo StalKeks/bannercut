@@ -35,11 +35,11 @@ def open_editor(app):
     if app.is_busy():messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
     path=filedialog.askopenfilename(title='Видео для исправления субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео и задания','*.mp4 *.mov *.mkv *.webm *.clip.json')])
     if not path:return
-    window=ctk.CTkToplevel(app.root);app.editor_window=window;window.title('Редактор субтитров');window.geometry('900x700');window.configure(fg_color='#0c0f12')
+    window=ctk.CTkToplevel(app.root);app.editor_window=window;window.title('Редактор субтитров');window.geometry('900x700');window.configure(fg_color='#0e1014')
     ctk.CTkLabel(window,text='Исправляй слова, а не таймкоды',font=('Segoe UI',22,'bold')).pack(pady=(18,4))
     status=ctk.CTkLabel(window,text='Распознавание речи…');status.pack()
-    ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#8b9e8f').pack(pady=8)
-    body=ctk.CTkScrollableFrame(window,fg_color='#111914');body.pack(fill='both',expand=True,padx=20,pady=10)
+    ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#91939b').pack(pady=8)
+    body=ctk.CTkScrollableFrame(window,fg_color='#12151b');body.pack(fill='both',expand=True,padx=20,pady=10)
     navigation=ctk.CTkFrame(window,fg_color='transparent');navigation.pack(fill='x',padx=20,pady=8)
     data={'groups':[],'texts':[],'words':[],'page':0,'entries':[]}
     results=queue.Queue();cancel=threading.Event();app.tool_stop=cancel
@@ -69,9 +69,9 @@ def open_editor(app):
         first=page*40
         for index in range(first,min(first+40,len(data['groups']))):
             start,end,_=data['groups'][index]
-            row=ctk.CTkFrame(body,fg_color='#1b251f',corner_radius=12);row.pack(fill='x',pady=4,padx=4)
-            ctk.CTkLabel(row,text=f'{start:.1f}–{end:.1f} с',width=105,text_color='#8b9e8f').pack(side='left',padx=10)
-            entry=ctk.CTkEntry(row,height=38,border_width=0,fg_color='#25332a');entry.pack(side='left',fill='x',expand=True,pady=10);entry.insert(0,data['texts'][index]);data['entries'].append((index,entry))
+            row=ctk.CTkFrame(body,fg_color='#1e2028',corner_radius=12);row.pack(fill='x',pady=4,padx=4)
+            ctk.CTkLabel(row,text=f'{start:.1f}–{end:.1f} с',width=105,text_color='#91939b').pack(side='left',padx=10)
+            entry=ctk.CTkEntry(row,height=38,border_width=0,fg_color='#292b33');entry.pack(side='left',fill='x',expand=True,pady=10);entry.insert(0,data['texts'][index]);data['entries'].append((index,entry))
             Button(row,text='▶ Слушать',width=105,height=34,command=lambda a=start,b=end:listen(a,b)).pack(side='right',padx=10)
         status.configure(text=f'Фрагменты {first+1 if data["groups"] else 0}–{min(first+40,len(data["groups"]))} из {len(data["groups"])}')
         previous.configure(state='normal' if page else 'disabled')
