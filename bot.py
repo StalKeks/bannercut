@@ -54,7 +54,7 @@ def command(video, banner, output, captions=None, options=None):
         f'tpad=stop_mode=clone:stop_duration={ad_duration},trim=duration={ad_duration},fps=30,setsar=1[bg]',
         f'[last]trim=start={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v2]',
         '[1:v]setpts=PTS-STARTPTS[ad]',
-        f'[ad][bg]scale2ref=w=main_w*{float(options.get("banner_size", 60))/100}:h=ow/mdar[small][background]',
+        f'[ad][bg]scale2ref=w=iw*{float(options.get("banner_size", 60))/100}:h=ow/mdar[small][background]',
         f'[background][small]overlay=(W-w)/2:{ {"top": "H*0.08", "bottom": "H-h-H*0.08"}.get(options.get("banner_position"), "(H-h)/2") }:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
     ]
     if has_audio:
@@ -252,7 +252,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v8', text_color, outline_color, json.dumps(options, sort_keys=True), edit_signature(video))
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps(options, sort_keys=True), edit_signature(video))
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 output = ROOT / 'output' / (video.name + '.mp4')
                 if state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
