@@ -15,10 +15,14 @@ def group_words(words):
     return [(group[0][0],group[-1][1],' '.join(w[2] for w in group)) for offset in range(0,len(words),3) if (group:=words[offset:offset+3])]
 
 
-def edited_words(groups,texts):
+def edited_words(groups,texts,original=None):
     result=[]
-    for (start,end,_),text in zip(groups,texts):
+    for group_index,((start,end,_),text) in enumerate(zip(groups,texts)):
         tokens=text.split()
+        previous=original[group_index*3:group_index*3+3] if original is not None else []
+        if previous and len(tokens)==len(previous):
+            result.extend((a,b,word) for (a,b,_),word in zip(previous,tokens))
+            continue
         for index,word in enumerate(tokens):
             a=start+(end-start)*index/len(tokens);b=start+(end-start)*(index+1)/len(tokens)
             result.append((a,b,word))
@@ -35,7 +39,7 @@ def open_editor(app):
     ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#9299ad').pack(pady=8)
     body=ctk.CTkScrollableFrame(window,fg_color='#10141e');body.pack(fill='both',expand=True,padx=20,pady=10)
     navigation=ctk.CTkFrame(window,fg_color='transparent');navigation.pack(fill='x',padx=20,pady=8)
-    data={'groups':[],'texts':[],'page':0,'entries':[]}
+    data={'groups':[],'texts':[],'words':[],'page':0,'entries':[]}
     results=queue.Queue();cancel=threading.Event();app.tool_stop=cancel
     def close_editor():cancel.set();window.destroy()
     window.protocol('WM_DELETE_WINDOW',close_editor)
@@ -72,7 +76,7 @@ def open_editor(app):
         following.configure(state='normal' if first+40<len(data['groups']) else 'disabled')
 
     def save():
-        sync();words=edited_words(data['groups'],data['texts'])
+        sync();words=edited_words(data['groups'],data['texts'],data['words'])
         try:captions.save_edits(path,'\n'.join(f'{a:.6f} {b:.6f} {word}' for a,b,word in words))
         except (ValueError,OSError) as error:messagebox.showerror('Субтитры',str(error),parent=window);return
         status.configure(text='Исправления сохранены и будут использованы при следующем экспорте.')
@@ -90,6 +94,6 @@ def open_editor(app):
             if kind=='error':status.configure(text='Ошибка: '+value)
             elif kind=='audio':open_path(value)
             else:
-                data['groups']=group_words(value);data['texts']=[g[2] for g in data['groups']];render(0);save_button.configure(state='normal')
+                data['words']=value;data['groups']=group_words(value);data['texts']=[g[2] for g in data['groups']];render(0);save_button.configure(state='normal')
         window.after(150,poll)
     poll()

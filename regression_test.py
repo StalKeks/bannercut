@@ -73,3 +73,8 @@ words=edited_words(groups,["new words"])
 assert words==[(0,.75,"new"),(.75,1.5,"words")]
 assert edited_words(groups,[""])==[]
 print("PASS subtitle text editing preserves protected group boundaries")
+
+original=[(0,.2,"one"),(.4,.6,"two"),(.8,1,"three")]
+groups=group_words(original)
+assert edited_words(groups,["one fixed three"],original)==[(0,.2,"one"),(.4,.6,"fixed"),(.8,1,"three")]
+print("PASS text correction keeps original word timing when word count is unchanged")
