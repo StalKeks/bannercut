@@ -33,6 +33,12 @@ class App:
         self.log=None
         self.log_history=[]
         root.title('BannerCut')
+        icon=bot.RESOURCE/'assets'/'BannerCut.png'
+        if icon.exists():
+            root._banner_icon=tk.PhotoImage(file=str(icon))
+            root.iconphoto(True,root._banner_icon)
+            if sys.platform=='win32':
+                root.after(250,lambda:root.iconbitmap(str(bot.RESOURCE/'assets'/'BannerCut.ico')))
         root.geometry('1120x780')
         root.minsize(940,680)
         root.configure(fg_color='#0e1014')

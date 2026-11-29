@@ -11,6 +11,7 @@ Compression=lzma2
 SolidCompression=yes
 UninstallDisplayIcon={app}\BannerCut.exe
 WizardStyle=modern
+SetupIconFile=..\assets\BannerCut.ico
 [Files]
 Source: "..\dist\BannerCut\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
