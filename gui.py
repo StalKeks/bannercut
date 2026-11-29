@@ -12,6 +12,7 @@ from platform_utils import open_path
 import studio_tools
 import subtitle_editor
 import updates
+import notifications
 import customtkinter as ctk
 from ui import Button, NumberSlider
 ctk.set_appearance_mode("dark")
@@ -261,6 +262,8 @@ class App:
     def write(self, text):
         if text.strip():
             self.messages.put(text)
+            if text.startswith('Готово: '):
+                self.messages.put(('ready',text[len('Готово: '):].strip()))
             with (bot.ROOT / 'bot.log').open('a', encoding='utf-8') as log:
                 log.write(text.rstrip() + '\n')
 
@@ -315,7 +318,9 @@ class App:
     def poll(self):
         while not self.messages.empty():
             item = self.messages.get_nowait()
-            if isinstance(item, tuple):
+            if isinstance(item, tuple) and item[0]=='ready':
+                notifications.ready(self,item[1])
+            elif isinstance(item, tuple):
                 _, fraction, stage, done, total = item
                 self.progress_bar.set(fraction)
                 label = 'Нарезка' if stage.startswith('Нарезка') else 'Обработка'
