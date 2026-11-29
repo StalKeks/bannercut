@@ -1,17 +1,27 @@
 # BannerCut
 
-Локальное Windows-приложение с тёмным интерфейсом: нарезка видео, вставка баннера в видео и автоматические субтитры с подсветкой слов.
+Локальное приложение для Windows, macOS и Linux с тёмным интерфейсом: нарезка видео, вставка баннера в видео и автоматические субтитры с подсветкой слов.
 
 ## Установка
 
-Нужен Python 3.14 с Tkinter. В каталоге проекта выполните:
+### Из исходников: Windows, macOS и Linux
 
-```powershell
-py -3.14 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+Скачайте репозиторий через **Code → Download ZIP** и распакуйте в постоянную папку.
+Нужен Python 3.11–3.14 с Tkinter и интернет для первой установки.
 
-Запуск: `Открыть.vbs` или `Запустить.cmd`. FFmpeg включён в зависимость imageio-ffmpeg. При первом распознавании скачивается модель Whisper small (~500 МБ), далее она работает локально на CPU.
+- **Windows:** установите Python 3.14 с python.org и откройте `Install.cmd`. После установки запускайте `Открыть.vbs`.
+- **macOS:** установите Python 3.14 с python.org. В папке проекта выполните `sh install.sh`, затем запускайте `BannerCut.command`.
+- **Linux (Ubuntu/Debian):** установите `python3-tk`, `python3-venv`, `xdg-utils` через пакетный менеджер. Выполните `sh install.sh`. BannerCut появится в меню приложений; также доступен `BannerCut.command`.
+
+Установщик создаёт отдельное окружение и устанавливает зависимости без изменения системного Python. Если нужная версия уже есть, можно выполнить `python install.py` (Windows) или `python3 install.py` (macOS/Linux).
+
+### Готовые сборки
+
+[GitHub Actions → Desktop builds](../../actions/workflows/build.yml) собирает Windows x64, macOS Apple Silicon и Linux x64. Скачивайте артефакт только из успешно завершившегося запуска. Сборки unsigned: подпись Apple/Windows и нотариализация не настроены. macOS Intel пока не включён в матрицу. Linux-сборка ориентирована на Ubuntu 22.04 и новее.
+
+Архив нужно распаковать целиком: Windows — `BannerCut.exe`, macOS — `BannerCut.app`, Linux — `BannerCut/BannerCut`. Готовые сборки хранят данные в `~/BannerCut`; запуск из исходников сохраняет прежнее поведение — данные рядом с проектом.
+
+При первом распознавании скачивается Whisper small (~500 МБ), далее модель работает локально на CPU. FFmpeg поставляется через imageio-ffmpeg; для Linux ARM готовая сборка пока не предусмотрена.
 
 ## Использование
 

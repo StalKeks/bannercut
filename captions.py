@@ -1,4 +1,5 @@
 from pathlib import Path
+from platform_utils import ROOT
 
 _model = None
 
@@ -56,7 +57,7 @@ def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options
         from faster_whisper import WhisperModel
         print('Загрузка модели субтитров (при первом запуске нужен интернет)...', flush=True)
         _model = WhisperModel('small', device='cpu', compute_type='int8',
-                              download_root=str(Path(__file__).parent / 'models'))
+                              download_root=str(ROOT / 'models'))
     segments, _ = _model.transcribe(str(video), word_timestamps=True, vad_filter=True)
     words = [(w.start, w.end, w.word.strip()) for segment in segments for w in (segment.words or []) if w.word.strip()]
     write_ass(words, path, text_color, outline_color, options)

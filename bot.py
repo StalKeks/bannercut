@@ -10,7 +10,7 @@ from pathlib import Path
 
 import imageio_ffmpeg
 
-ROOT = Path(__file__).resolve().parent
+from platform_utils import ROOT, RESOURCE
 VIDEO = {'.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'}
 IMAGE = {'.png', '.jpg', '.jpeg', '.webp'}
 

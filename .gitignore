@@ -15,3 +15,6 @@ tmp*/
 archive/
 presets/
 preview.mp4
+dist/
+build/
+*.spec

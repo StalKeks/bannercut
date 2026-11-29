@@ -8,11 +8,12 @@ from tkinter import messagebox
 import re
 import traceback
 import bot
+from platform_utils import open_path
 import studio_tools
 import customtkinter as ctk
 from ui import Button, NumberSlider
 ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme(str(bot.ROOT / 'theme.json'))
+ctk.set_default_color_theme(str(bot.RESOURCE / 'theme.json'))
 
 
 class App:
@@ -89,7 +90,7 @@ class App:
         folders.pack(fill='x', padx=22, pady=(0, 14))
         for folder, label in [('long_input','Длинные видео'), ('input','Короткие видео'), ('banner','Баннер'), ('output','Результаты ↗')]:
             (bot.ROOT / folder).mkdir(exist_ok=True)
-            Button(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: os.startfile(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
+            Button(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: open_path(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
         self.log = ctk.CTkTextbox(journal, height=80, fg_color='#10141e', text_color='#bec8dc', corner_radius=12, border_width=0, font=('Consolas', 12), wrap='word', state='disabled')
         self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
         self.log.tag_config('error', foreground='#ff8f9f')
@@ -223,7 +224,7 @@ class App:
         ctk.CTkLabel(window, text='Всё о BannerCut', font=('Segoe UI', 24, 'bold')).pack(anchor='w', padx=26, pady=24)
         text = ctk.CTkTextbox(window, fg_color='#161a25', corner_radius=16, wrap='word', font=('Segoe UI', 14))
         text.pack(fill='both', expand=True, padx=26)
-        text.insert('1.0', (bot.ROOT / 'GUIDE.txt').read_text(encoding='utf-8'))
+        text.insert('1.0', (bot.RESOURCE / 'GUIDE.txt').read_text(encoding='utf-8'))
         text.configure(state='disabled')
         Button(window, text='Понятно', height=42, corner_radius=12, fg_color='#8b5cf6', command=window.destroy).pack(anchor='e', padx=26, pady=20)
         window.bind('<Escape>', lambda event: window.destroy())
@@ -327,7 +328,10 @@ if __name__ == '__main__':
     class DropRoot(ctk.CTk, TkinterDnD.DnDWrapper):
         def __init__(self):
             super().__init__()
-            self.TkdndVersion = TkinterDnD._require(self)
+            try:
+                self.TkdndVersion = TkinterDnD._require(self)
+            except (RuntimeError, tk.TclError):
+                pass
     root = DropRoot()
     App(root)
     root.mainloop()

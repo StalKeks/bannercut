@@ -1,0 +1,50 @@
+name: Desktop builds
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+          - os: macos-15
+            label: macos-arm64
+          - os: ubuntu-22.04
+            label: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Linux GUI libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk libgl1 libegl1 libxkbcommon0 xvfb
+      - run: python -m pip install -r requirements.txt pyinstaller pyinstaller-hooks-contrib
+      - name: Smoke check
+        run: python smoke_test.py
+      - name: Build desktop app
+        run: python build.py
+      - name: Package
+        shell: python
+        run: |
+          import shutil
+          from pathlib import Path
+          label = '${{ matrix.label }}'
+          if label == 'macos-arm64':
+              shutil.make_archive('BannerCut-' + label, 'zip', 'dist', 'BannerCut.app')
+          elif label == 'linux-x64':
+              shutil.make_archive('BannerCut-' + label, 'gztar', 'dist', 'BannerCut')
+          else:
+              shutil.make_archive('BannerCut-' + label, 'zip', 'dist', 'BannerCut')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BannerCut-${{ matrix.label }}
+          path: BannerCut-${{ matrix.label }}.*
+          retention-days: 14

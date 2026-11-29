@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from ui import Button, NumberSlider
 import bot
+from platform_utils import open_path
 
 DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format='original',
                 font='Arial', font_size=68, subtitle_margin=290, highlight_color='#FFFF00', source_policy='delete')
@@ -158,6 +159,6 @@ def preview(app):
                 result=subprocess.run(bot.command(sample,banners[0],output,subtitles,options),capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                 if result.returncode:raise ValueError(result.stderr)
             app.write('Предпросмотр готов. Исходник сохранён.')
-            os.startfile(output)
+            open_path(output)
         except Exception as error:app.write('Ошибка предпросмотра: '+str(error))
     app.worker=threading.Thread(target=work,daemon=True);app.worker.start()
