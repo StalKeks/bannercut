@@ -1,3 +1,6 @@
+import sys
+if sys.stdout is not None and hasattr(sys.stdout,'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
 import tempfile
 import threading
 import time

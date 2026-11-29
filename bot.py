@@ -277,7 +277,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         banners = [p for p in (ROOT / 'banner').iterdir() if p.suffix.lower() in IMAGE | VIDEO]
         if len(banners) == 1:
             banner = banners[0]
-            videos = [p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO or segments.is_segment(p)]
+            videos = sorted((p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO or segments.is_segment(p)),key=lambda p:p.name.casefold())
             for index, video in enumerate(videos):
                 progress(index / max(1, len(videos)), video.name, index, len(videos))
                 if stop.is_set():
