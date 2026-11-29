@@ -1,5 +1,8 @@
 """Regression checks for cancellation and truthful queue results; temporary media only."""
 import json
+import sys
+if sys.stdout is not None and hasattr(sys.stdout,'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
 import subprocess
 import tempfile
 import threading
