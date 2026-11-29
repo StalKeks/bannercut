@@ -18,4 +18,7 @@ with tempfile.TemporaryDirectory() as directory:
     result = subprocess.run(bot.command(root / 'source.mp4', root / 'banner.mp4', root / 'out.mp4', root / 'test.ass'), capture_output=True)
     assert result.returncode == 0, result.stderr.decode('utf-8', errors='replace')
     assert abs(bot.info(root / 'out.mp4')[0] - 2) < .2
+    import quality
+    quality.validate(root / 'out.mp4',2)
+    assert quality.boundaries(root / 'source.mp4',13,5,False)==[0,5,10,13]
 print('PASS imports, FFmpeg, subtitle rendering and advertisement')

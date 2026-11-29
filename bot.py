@@ -6,6 +6,7 @@ import re
 import subprocess
 import time
 import shutil
+import quality
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -57,13 +58,13 @@ def command(video, banner, output, captions=None, options=None):
         f'[background][small]overlay=(W-w)/2:{ {"top": "H*0.08", "bottom": "H-h-H*0.08"}.get(options.get("banner_position"), "(H-h)/2") }:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
     ]
     if has_audio:
-        filters += [f'[0:a]asplit[a0][a2]',
+        filters += [f'[0:a]{"loudnorm=I=-16:TP=-1.5:LRA=11," if options.get("normalize_audio", True) else ""}asplit[a0][a2]',
                     f'[a0]atrim=end={mid},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[pre]',
                     f'[a2]atrim=start={mid},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[post]']
     else:
         filters += [f'anullsrc=r=48000:cl=stereo,atrim=duration={mid}[pre]',
                     f'anullsrc=r=48000:cl=stereo,atrim=duration={duration-mid}[post]']
-    filters += ([f'[1:a]atrim=duration={ad_duration},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[advert]']
+    filters += ([f'[1:a]{"loudnorm=I=-16:TP=-1.5:LRA=11," if options.get("normalize_audio", True) else ""}atrim=duration={ad_duration},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[advert]']
                 if ad_audio else [f'anullsrc=r=48000:cl=stereo,atrim=duration={ad_duration}[advert]'])
     filters += ['[v0][pre][v1][advert][v2][post]concat=n=3:v=1:a=1[out][audio]']
     loop = ['-loop', '1'] if banner.suffix.lower() in IMAGE else []
@@ -116,16 +117,17 @@ def remove_processed_source(video, output, stamp, policy='delete'):
     return True
 
 
-def split_long_videos(observed, clip_seconds=60, progress=None):
+def split_long_videos(observed, clip_seconds=60, progress=None, smart=True):
     progress = progress or (lambda *args: None)
     state_path = ROOT / 'split_processed.json'
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+    errors=[]
     sources = [p for p in (ROOT / 'long_input').iterdir() if p.is_file() and p.suffix.lower() in VIDEO]
     for source_index, video in enumerate(sources):
         if not video.is_file() or video.suffix.lower() not in VIDEO:
             continue
         stamp = (video.stat().st_size, video.stat().st_mtime_ns)
-        key = hashlib.sha256(repr((video.name, stamp, clip_seconds)).encode()).hexdigest()
+        key = hashlib.sha256(repr((video.name, stamp, clip_seconds, smart, "smart-v2")).encode()).hexdigest()
         entry = state.get(video.name)
         if entry == key or isinstance(entry, dict) and entry.get('key') == key:
             if isinstance(entry, str):
@@ -151,15 +153,16 @@ def split_long_videos(observed, clip_seconds=60, progress=None):
             # Stage all parts before exposing them to the banner processor.
             with tempfile.TemporaryDirectory(dir=ROOT) as directory:
                 staged = []
-                for index in range(math.ceil(duration / clip_seconds)):
+                cuts = quality.boundaries(video, duration, clip_seconds, smart)
+                for index in range(len(cuts)-1):
                     part = Path(directory) / f'{video.stem}_{key[:8]}_part{index+1:03d}.mp4'
                     args = [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
-                            '-nostdin', '-y', '-ss', str(index * clip_seconds), '-i', str(video),
-                            '-t', str(min(clip_seconds, duration-index*clip_seconds)), '-map', '0:v:0', '-map', '0:a?',
+                            '-nostdin', '-y', '-ss', str(cuts[index]), '-i', str(video),
+                            '-t', str(cuts[index+1]-cuts[index]), '-map', '0:v:0', '-map', '0:a?',
                             '-c:v', 'libx264', '-preset', 'fast', '-crf', '20',
                             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(part)]
-                    part_duration = min(clip_seconds, duration-index*clip_seconds)
-                    result = render(args, part_duration, lambda fraction: progress((source_index + (index*clip_seconds + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)))
+                    part_duration = cuts[index+1]-cuts[index]
+                    result = render(args, part_duration, lambda fraction: progress((source_index + (cuts[index] + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)))
                     if result.returncode:
                         raise ValueError(result.stderr)
                     staged.append(part)
@@ -177,7 +180,9 @@ def split_long_videos(observed, clip_seconds=60, progress=None):
                 print(f'Нарезано частей: {len(staged)}', flush=True)
                 progress((source_index+1)/max(1,len(sources)), 'Нарезка: ' + video.name, source_index+1, len(sources))
         except (ValueError, OSError) as error:
+            errors.append(video.name+': '+str(error))
             print('Ошибка нарезки: ' + str(error), flush=True)
+    return errors
 
 
 def cleanup_long_sources(policy='delete'):
@@ -217,17 +222,21 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         (ROOT / folder).mkdir(exist_ok=True)
     state_path = ROOT / 'processed.json'
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+    queue = {'status':'running','mode':mode,'clip_seconds':clip_seconds,'options':options,'text_color':text_color,'outline_color':outline_color,'current':None,'completed':[], 'errors':[]}
+    quality.save_queue(ROOT,queue)
     observed = {}
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
     if mode in ('all', 'split'):
-        split_long_videos(long_observed, clip_seconds, progress)
+        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True)))
         if stop.wait(2):
             return
-        split_long_videos(long_observed, clip_seconds, progress)
+        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True)))
     if mode == 'split':
         progress(1, 'Нарезка завершена', 0, 0)
+        queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
+        quality.save_queue(ROOT,queue)
         print('Нарезка завершена. Части находятся в input.', flush=True)
         return
     if not stop.is_set():
@@ -241,13 +250,16 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     break
                 if video.suffix.lower() not in VIDEO:
                     continue
+                from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v8', text_color, outline_color, json.dumps(options, sort_keys=True))
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v8', text_color, outline_color, json.dumps(options, sort_keys=True), edit_signature(video))
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
-                if state.get(video.name) == key:
-                    continue
                 output = ROOT / 'output' / (video.name + '.mp4')
+                if state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
+                    continue
                 temp = output.with_suffix('.partial.mp4')
+                queue['current']=video.name
+                quality.save_queue(ROOT,queue)
                 print('Обработка: ' + video.name, flush=True)
                 try:
                     with tempfile.TemporaryDirectory(dir=ROOT) as caption_dir:
@@ -260,14 +272,26 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                             generate(video, captions, text_color, outline_color, options)
                         result = render(command(video, banner, temp, captions, options), info(video)[0] + (info(banner)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)))
                 except (ValueError, RuntimeError, OSError) as error:
+                    queue['errors'].append(video.name + ': ' + str(error))
+                    quality.save_queue(ROOT,queue)
                     print(error, flush=True)
                     continue
                 if result.returncode:
+                    queue['errors'].append(video.name + ': ' + result.stderr[-500:])
+                    quality.save_queue(ROOT,queue)
                     print(result.stderr, flush=True)
                     temp.unlink(missing_ok=True)
                     continue
                 if (video.stat().st_size, video.stat().st_mtime_ns) != stamp[:2]:
                     temp.unlink(missing_ok=True)
+                    continue
+                try:
+                    progress(index/max(1,len(videos)), 'Проверка результата: '+video.name,index,len(videos))
+                    quality.validate(temp, info(video)[0]+(info(banner)[0] if banner.suffix.lower() in VIDEO else 5))
+                except ValueError as error:
+                    queue['errors'].append(video.name + ': ' + str(error))
+                    quality.save_queue(ROOT,queue)
+                    print(error,flush=True)
                     continue
                 temp.replace(output)
                 state[video.name] = key
@@ -275,8 +299,13 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                 saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
                 saved.replace(state_path)
                 remove_processed_source(video, output, stamp, options.get('source_policy', 'delete'))
+                queue['completed'].append(video.name)
+                queue['current']=None
+                quality.save_queue(ROOT,queue)
                 print('Готово: ' + output.name, flush=True)
         cleanup_long_sources(options.get('source_policy', 'delete'))
+    queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
+    quality.save_queue(ROOT,queue)
     progress(1, 'Очередь завершена', len(videos) if 'videos' in locals() else 0, len(videos) if 'videos' in locals() else 0)
     print('Очередь завершена. Для новых видео нажмите «Начать обработку».', flush=True)
 

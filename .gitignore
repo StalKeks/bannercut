@@ -18,3 +18,11 @@ preview.mp4
 dist/
 build/
 *.spec
+transcripts/
+queue.json
+dist-*/
+BannerCut-*.zip
+BannerCut-*.exe
+BannerCut-*.dmg
+BannerCut-*.deb
+BannerCut-*.tar.gz

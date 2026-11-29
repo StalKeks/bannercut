@@ -10,6 +10,8 @@ import traceback
 import bot
 from platform_utils import open_path
 import studio_tools
+import subtitle_editor
+import updates
 import customtkinter as ctk
 from ui import Button, NumberSlider
 ctk.set_appearance_mode("dark")
@@ -109,6 +111,10 @@ class App:
         tools.grid(row=4, column=0, sticky='ew', padx=32, pady=(0,16))
         for title, action in [('Оформление и пресеты', lambda: studio_tools.settings_window(self)), ('Предпросмотр видео',lambda: studio_tools.preview(self)), ('Добавить видео',self.add_files)]:
             Button(tools,text=title,height=32,command=action).pack(side='left',padx=(0,10))
+        more = ctk.CTkFrame(root, fg_color='transparent')
+        more.grid(row=5,column=0,sticky='ew',padx=32,pady=(0,12))
+        for title, action in [('Редактор субтитров',lambda:subtitle_editor.open_editor(self)),('Продолжить очередь',self.resume_queue),('Обновления',lambda:updates.check(self))]:
+            Button(more,text=title,command=action).pack(side='left',padx=(0,10))
         try:
             from tkinterdnd2 import DND_FILES
             root.drop_target_register(DND_FILES)
@@ -118,6 +124,22 @@ class App:
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.append('Выбери режим, добавь видео и нажми «Начать обработку».')
         root.after(150, self.poll)
+
+    def resume_queue(self):
+        if self.worker and self.worker.is_alive():return
+        path=bot.ROOT/'queue.json'
+        if not path.exists():
+            messagebox.showinfo('Очередь','Сохранённой очереди пока нет.');return
+        try:
+            data=json.loads(path.read_text(encoding='utf-8'))
+            self.length.set(str(data['clip_seconds']))
+            self.mode.set(next(k for k,v in self.mode_names.items() if v==data['mode']))
+            self.options={**studio_tools.DEFAULTS,**data.get('options',{})}
+            for key in ('text_color','outline_color'):
+                if key in data:self.colors[key]=data[key]
+            self.draw_preview()
+            self.start()
+        except (ValueError,KeyError,StopIteration) as error:messagebox.showerror('Очередь',str(error))
 
     def add_files(self):
         from tkinter import filedialog

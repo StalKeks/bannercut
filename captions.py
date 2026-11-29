@@ -1,7 +1,11 @@
 from pathlib import Path
+import json
+import hashlib
+import threading
 from platform_utils import ROOT
 
 _model = None
+_model_lock = threading.Lock()
 
 
 def timestamp(t):
@@ -50,14 +54,52 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     Path(path).write_text(''.join(lines), encoding='utf-8-sig')
 
 
-def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options=None):
-    options = options or {}
+def transcript_path(video):
+    video=Path(video)
+    signature=(str(video.resolve()),video.stat().st_size,video.stat().st_mtime_ns)
+    directory=ROOT/'transcripts'
+    directory.mkdir(exist_ok=True)
+    return directory/(hashlib.sha256(repr(signature).encode()).hexdigest()+'.json')
+
+
+def edit_signature(video):
+    path=transcript_path(video)
+    if not path.exists():return ''
+    data=json.loads(path.read_text(encoding='utf-8'))
+    return hashlib.sha256(json.dumps(data['words'],ensure_ascii=False).encode()).hexdigest() if data.get('edited') else ''
+
+
+def transcribe_words(video):
     global _model
-    if _model is None:
-        from faster_whisper import WhisperModel
-        print('Загрузка модели субтитров (при первом запуске нужен интернет)...', flush=True)
-        _model = WhisperModel('small', device='cpu', compute_type='int8',
-                              download_root=str(ROOT / 'models'))
-    segments, _ = _model.transcribe(str(video), word_timestamps=True, vad_filter=True)
-    words = [(w.start, w.end, w.word.strip()) for segment in segments for w in (segment.words or []) if w.word.strip()]
-    write_ass(words, path, text_color, outline_color, options)
+    path=transcript_path(video)
+    with _model_lock:
+        if path.exists():return json.loads(path.read_text(encoding='utf-8'))['words']
+        if _model is None:
+            from faster_whisper import WhisperModel
+            print('Загрузка модели субтитров...',flush=True)
+            _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(ROOT/'models'))
+        segments,_=_model.transcribe(str(video),word_timestamps=True,vad_filter=True)
+        words=[(w.start,w.end,w.word.strip()) for segment in segments for w in (segment.words or []) if w.word.strip()]
+        path.write_text(json.dumps({'words':words,'edited':False},ensure_ascii=False),encoding='utf-8')
+        return words
+
+
+def save_edits(video, text):
+    from bot import info
+    duration=info(video)[0]
+    words=[]
+    for line in text.splitlines():
+        if not line.strip():continue
+        start,end,word=line.split(maxsplit=2)
+        start,end=float(start),float(end)
+        if not 0<=start<end<=duration+.1 or words and start<words[-1][0]:
+            raise ValueError('Таймкоды должны идти по порядку и попадать в длительность видео')
+        words.append([start,end,word.strip()])
+    path=transcript_path(video)
+    temporary=path.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'words':words,'edited':True},ensure_ascii=False),encoding='utf-8')
+    temporary.replace(path)
+
+
+def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options=None):
+    write_ass(transcribe_words(video),path,text_color,outline_color,options)

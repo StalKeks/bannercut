@@ -43,6 +43,31 @@ jobs:
           else:
               command = ['xvfb-run', '-a', 'dist/BannerCut/BannerCut', '--self-test']
           subprocess.run(command, check=True, timeout=180)
+      - name: Install Windows setup compiler
+        if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Create native installer
+        run: python package_native.py
+      - name: Check installer payload
+        shell: python
+        run: |
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+          if sys.platform == 'win32':
+              with tempfile.TemporaryDirectory() as folder:
+                  target = Path(folder) / 'installed'
+                  subprocess.run(['BannerCut-windows-x64.exe','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-', '/DIR=' + str(target)], check=True, timeout=180)
+                  subprocess.run([str(target/'BannerCut.exe'),'--self-test'],check=True,timeout=180)
+                  subprocess.run([str(target/'unins000.exe'),'/VERYSILENT','/NORESTART'],check=True,timeout=120)
+          elif sys.platform == 'darwin':
+              subprocess.run(['hdiutil','verify','BannerCut-macos-arm64.dmg'],check=True)
+          else:
+              with tempfile.TemporaryDirectory() as folder:
+                  subprocess.run(['dpkg-deb','--extract','BannerCut-linux-x64.deb',folder],check=True)
+                  subprocess.run(['xvfb-run','-a',str(Path(folder)/'opt/BannerCut/BannerCut'),'--self-test'],check=True,timeout=180)
       - name: Package
         shell: python
         run: |
