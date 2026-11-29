@@ -87,7 +87,11 @@ class LivePreview:
                             words=[]
                             if transcript.exists():
                                 import json
-                                words=[(max(0,a-moment),max(0,b-moment),word) for a,b,word in json.loads(transcript.read_text(encoding='utf-8'))['words'] if a<=moment<b]
+                                all_words=json.loads(transcript.read_text(encoding='utf-8'))['words']
+                                active=next((index for index,(a,b,word) in enumerate(all_words) if a<=moment<b),None)
+                                if active is not None:
+                                    first=(active//3)*3
+                                    words=[(a-moment,b-moment,word) for a,b,word in all_words[first:first+3]]
                         if words:
                             captions.write_ass(words,d/'text.ass',colors['text_color'],colors['outline_color'],options)
                             escaped=str(d/'text.ass').replace('\\','/').replace(':',r'\:').replace("'",r"\'")
