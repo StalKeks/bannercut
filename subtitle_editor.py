@@ -23,8 +23,14 @@ def open_editor(app):
         status.configure(text='Сохранено. Выберите это видео в input и запустите обработку.')
     button=Button(window,text='Сохранить исправления',command=save,state='disabled');button.pack(pady=16)
     results=queue.Queue()
+    cancel=threading.Event()
+    app.tool_stop=cancel
+    def close_editor():
+        cancel.set()
+        window.destroy()
+    window.protocol('WM_DELETE_WINDOW',close_editor)
     def work():
-        try:results.put((captions.transcribe_words(path),None))
+        try:results.put((captions.transcribe_words(path,stop=cancel),None))
         except Exception as error:results.put((None,str(error)))
     app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()
     def poll():

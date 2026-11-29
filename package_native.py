@@ -25,4 +25,4 @@ else:
     (metadata/'control').write_text(f'Package: bannercut\nVersion: {VERSION}\nArchitecture: amd64\nMaintainer: StalKeks\nDepends: libgl1, libegl1, libxkbcommon0, libx11-6, libfontconfig1, xdg-utils\nDescription: BannerCut desktop video studio\n')
     desktop=stage/'usr/share/applications';desktop.mkdir(parents=True,exist_ok=True)
     (desktop/'bannercut.desktop').write_text('[Desktop Entry]\nType=Application\nName=BannerCut\nExec=/opt/BannerCut/BannerCut\nTerminal=false\nCategories=AudioVideo;Video;\n')
-    subprocess.run(['dpkg-deb','--build','--root-owner-group',str(stage),'BannerCut-linux-x64.deb'],check=True)
+    subprocess.run(['dpkg-deb','-Zgzip','-z3','--build','--root-owner-group',str(stage),'BannerCut-linux-x64.deb'],check=True)

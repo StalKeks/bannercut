@@ -79,7 +79,9 @@ jobs:
           if label == 'macos-arm64':
               shutil.make_archive('BannerCut-' + label, 'zip', 'dist', 'BannerCut.app')
           elif label == 'linux-x64':
-              shutil.make_archive('BannerCut-' + label, 'gztar', 'dist', 'BannerCut')
+              import tarfile
+              with tarfile.open('BannerCut-' + label + '.tar.gz', 'w:gz', compresslevel=3) as archive:
+                  archive.add('dist/BannerCut', arcname='BannerCut')
           else:
               shutil.make_archive('BannerCut-' + label, 'zip', 'dist', 'BannerCut')
       - uses: actions/upload-artifact@v4

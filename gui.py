@@ -353,6 +353,7 @@ class App:
         self.root.after(150, self.poll)
 
     def close(self):
+        if getattr(self,'tool_stop',None) is not None:self.tool_stop.set()
         if self.is_busy():
             self.closing = True
             self.request_stop()
