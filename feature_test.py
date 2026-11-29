@@ -7,7 +7,7 @@ from PIL import Image
 import bot
 
 with tempfile.TemporaryDirectory() as directory:
-    root=Path(directory)
+    root=Path(directory).resolve()
     source=Path(__file__).with_name('platform_utils.py').read_text(encoding='utf-8')
     module_path=root/'platform_utils.py';module_path.write_text(source,encoding='utf-8')
     first=root/'projects/first';second=root/'projects/second'
