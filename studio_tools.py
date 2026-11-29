@@ -34,6 +34,7 @@ def settings_window(app):
     body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#191d25')
     body.pack(side='left', fill='both', padx=20, pady=20)
     fields = {}
+    placement={key:app.options[key] for key in ('banner_x','banner_y') if key in app.options}
     sections={name:ctk.CTkFrame(body,fg_color='transparent') for name in ('Видео','Субтитры','Поведение')}
     def section(name):
         for frame in sections.values():frame.pack_forget()
@@ -84,6 +85,8 @@ def settings_window(app):
         import re
         values={key:choices[key][field.get()] if key in choices else field.get() for key,field in fields.items()}
         values={**app.options,**values}
+        values.pop('banner_x',None);values.pop('banner_y',None)
+        values.update(placement)
         if values['banner_position']!='custom':
             values.pop('banner_x',None);values.pop('banner_y',None)
         for key, lo, hi in [('banner_size',10,100),('banner_time',1,99),('font_size',24,120),('subtitle_margin',30,700)]:
@@ -113,6 +116,7 @@ def settings_window(app):
         try:
             data=json.loads(Path(path).read_text(encoding='utf-8'))
             values={**DEFAULTS,**data['options']}
+            placement.clear();placement.update({key:values[key] for key in ('banner_x','banner_y') if key in values})
             for key,field in fields.items():
                 if key in choices: field.set(next(k for k,v in choices[key].items() if v==values[key]))
                 elif isinstance(field,NumberSlider):field.set(values[key])
@@ -129,6 +133,11 @@ def settings_window(app):
     selector.set('Видео');section('Видео')
     from live_preview import LivePreview
     live=LivePreview(content,app,collect)
+    def banner_changed(options):
+        placement.clear();placement.update({key:options[key] for key in ('banner_x','banner_y') if key in options})
+        fields['banner_size'].set(options['banner_size'])
+        fields['banner_position'].set('На кадре')
+    live.on_banner_change=banner_changed
     window.live_preview=live
     for field in fields.values():
         if isinstance(field,ctk.CTkOptionMenu):

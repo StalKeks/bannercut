@@ -339,7 +339,7 @@ class App:
             messagebox.showerror('Длительность', 'Введите целое число от 5 до 3600 секунд.')
             return
         banners = [p for p in (bot.ROOT / 'banner').iterdir() if p.suffix.lower() in bot.VIDEO | bot.IMAGE]
-        mode = self.mode_names[self.mode.get()]
+        mode = 'banner' if getattr(self,'once_names',None) else self.mode_names[self.mode.get()]
         if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return
@@ -358,6 +358,7 @@ class App:
             button.configure(state='disabled')
         self.progress_bar.set(0)
         self.stop.clear()
+        self.run_failed=False
         self.start_button.configure(state='disabled')
         self.spin.configure(state='disabled')
         self.subtitle_switch.configure(state='disabled')
@@ -377,6 +378,7 @@ class App:
                 if state.get('status')=='completed' and (state.get('completed') or state.get('mode')=='split'):
                     self.messages.put(('ready','Очередь завершена. Все видео готовы.'))
         except Exception:
+            self.run_failed=True
             self.write(traceback.format_exc())
         finally:
             sys.stdout, sys.stderr = stdout, stderr
@@ -414,7 +416,11 @@ class App:
             self.spin.configure(state='normal')
             self.subtitle_switch.configure(state='normal')
             self.stop_button.configure(state='disabled')
-            self.status.configure(text='●  Остановлен', text_color='#91939b')
+            try:state=json.loads((bot.ROOT/'queue.json').read_text(encoding='utf-8')).get('status')
+            except (OSError,ValueError):state='errors'
+            if self.run_failed:state='errors'
+            label={'completed':'Готово','errors':'Есть ошибки','stopped':'Остановлен'}.get(state,'Есть ошибки')
+            self.status.configure(text='●  '+label, text_color='#91939b')
             if self.closing:
                 self.root.destroy()
                 return

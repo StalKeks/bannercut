@@ -185,7 +185,7 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
             # Stage all parts before exposing them to the banner processor.
             with tempfile.TemporaryDirectory(dir=ROOT) as directory:
                 staged = []
-                cuts = quality.boundaries(video, duration, clip_seconds, smart)
+                cuts = quality.boundaries(video, duration, clip_seconds, smart, stop)
                 for index in range(len(cuts)-1):
                     if stop is not None and stop.is_set():raise ValueError('Нарезка отменена')
                     part = Path(directory) / f'{video.stem}_{key[:8]}_part{index+1:03d}.mp4'
@@ -266,11 +266,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         queue['errors'].extend(segments.plan(ROOT,clip_seconds,options.get('smart_cut',True),stop,progress))
     if mode == 'split':
         queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
-        if stop.wait(2):
-            return
-        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
+        if not stop.wait(2):
+            queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
     if mode == 'split':
-        progress(1, 'Нарезка завершена', 0, 0)
+        if not stop.is_set():progress(1, 'Нарезка завершена', 0, 0)
         queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
         quality.save_queue(ROOT,queue)
         print('Нарезка завершена. Части находятся в input.', flush=True)
@@ -325,7 +324,8 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 try:
                     progress(index/max(1,len(videos)), 'Проверка результата: '+video.name,index,len(videos))
-                    quality.validate(temp, info(video)[0]+(info(banner)[0] if banner.suffix.lower() in VIDEO else 5))
+                    quality.validate(temp, info(video)[0]+(info(banner)[0] if banner.suffix.lower() in VIDEO else 5),stop)
+                    if stop.is_set():raise ValueError('Задача отменена')
                 except ValueError as error:
                     temp.unlink(missing_ok=True)
                     queue['errors'].append(video.name + ': ' + str(error))
@@ -342,10 +342,12 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                 queue['current']=None
                 quality.save_queue(ROOT,queue)
                 print('Готово: ' + output.name, flush=True)
-        cleanup_long_sources(options.get('source_policy', 'delete'))
+        else:
+            queue['errors'].append('Нужен ровно один баннер в папке banner.')
+        if not stop.is_set():cleanup_long_sources(options.get('source_policy', 'delete'))
     queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
     quality.save_queue(ROOT,queue)
-    progress(1, 'Очередь завершена', len(videos) if 'videos' in locals() else 0, len(videos) if 'videos' in locals() else 0)
+    if not stop.is_set():progress(1, 'Очередь завершена', len(videos) if 'videos' in locals() else 0, len(videos) if 'videos' in locals() else 0)
     print('Очередь завершена. Для новых видео нажмите «Начать обработку».', flush=True)
 
 

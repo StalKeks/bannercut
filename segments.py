@@ -38,7 +38,7 @@ def plan(root, seconds, smart, stop, progress):
             if isinstance(entry,dict) and entry.get('key')==legacy and all((root/'input'/p).exists() or result_path(p).exists() for p in entry['parts']):continue
             if isinstance(entry,dict) and entry.get('key')==key and all((root/'input'/p).exists() or result_path(p).exists() for p in entry['parts']):continue
             progress(0,'Планирование: '+source.name,0,0)
-            cuts=quality.boundaries(source,info(source)[0],seconds,smart)
+            cuts=quality.boundaries(source,info(source)[0],seconds,smart,stop)
             parts=[]
             for index,(start,end) in enumerate(zip(cuts,cuts[1:])):
                 name=f'{source.stem}_{key[:8]}_part{index+1:03d}.clip.json'

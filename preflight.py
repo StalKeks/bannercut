@@ -14,9 +14,11 @@ def show(app,proceed):
     ctk.CTkLabel(window,text='Проверим перед запуском',font=(FONT,22,'bold')).pack(pady=20)
     text=ctk.CTkLabel(window,text='Считаю части и длительность…',justify='left',wraplength=480);text.pack(fill='both',expand=True,padx=28)
     result=queue.Queue();cancel=threading.Event();app.tool_stop=cancel
-    def close():cancel.set();window.destroy()
+    def close():
+        cancel.set();app.once_names=None;window.destroy()
     window.protocol('WM_DELETE_WINDOW',close)
     mode=app.mode_names[app.mode.get()];seconds=int(app.length.get());project=app.project_name()
+    if getattr(app,'once_names',None):mode='banner'
     def work():
         try:
             count=0;duration=0

@@ -38,6 +38,7 @@ class LivePreview:
         self.banner_aspect=3.0
         self.drag=None
         self.has_banner=False
+        self.on_banner_change=None
         self.status = ctk.CTkLabel(self.frame,text='',text_color='#8e95a4',wraplength=260 if compact else 380,font=(FONT,10))
         self.status.pack(padx=10,pady=(0,10))
         self.frame.after(100,self.poll)
@@ -127,7 +128,7 @@ class LivePreview:
     def banner_box(self):
         if not hasattr(self,'photo'):return None
         width,height=self.photo.cget('size');left=(self.image.winfo_width()-width)/2;top=(self.image.winfo_height()-height)/2
-        options=self.app.options;bw=width*float(options.get('banner_size',60))/100;bh=bw/self.banner_aspect
+        options=self.collect();bw=width*float(options.get('banner_size',60))/100;bh=bw/self.banner_aspect
         x=left+(width-bw)*float(options.get('banner_x',.5))
         y=top+(height-bh)*float(options.get('banner_y',.5))
         if 'banner_y' not in options:
@@ -140,27 +141,30 @@ class LivePreview:
         if box is None:return
         x,y,w,h,*_=box
         if x-8<=event.x<=x+w+12 and y-8<=event.y<=y+h+12:
-            self.drag=('resize' if abs(event.x-x-w)<16 and abs(event.y-y-h)<16 else 'move',event.x,event.y,dict(self.app.options),box)
+            self.drag=('resize' if abs(event.x-x-w)<16 and abs(event.y-y-h)<16 else 'move',event.x,event.y,dict(self.collect()),box)
 
     def drag_move(self,event):
         if self.drag is None:return
         mode,sx,sy,original,box=self.drag
         x,y,w,h,left,top,width,height=box
-        options=self.app.options
+        options=dict(original)
         if mode=='resize':
             percent=max(10,min(100,(w+event.x-sx)/width*100));options['banner_size']=round(percent)
         else:
             options['banner_x']=max(0,min(1,(x+event.x-sx-left)/max(1,width-w)))
             options['banner_y']=max(0,min(1,(y+event.y-sy-top)/max(1,height-h)))
         options['banner_position']='custom'
+        if self.on_banner_change:self.on_banner_change(options)
+        else:self.app.options.update(options)
         self.request()
         self.last_size=None;self.fit_image()
 
     def drag_end(self,event):
         if self.drag is None:return
         self.drag_move(event);self.drag=None
-        try:self.app.save_settings()
-        except ValueError:pass
+        if self.on_banner_change is None:
+            try:self.app.save_settings()
+            except ValueError:pass
         self.request()
 
     def fit_image(self):
@@ -168,10 +172,12 @@ class LivePreview:
         width=max(100,self.image.winfo_width()-12);height=max(100,self.image.winfo_height()-12)
         image=self.original_image.copy();image.thumbnail((width,height))
         if self.ad.get() and self.has_banner:
+            try:options=self.collect()
+            except ValueError:return
             from PIL import ImageDraw
-            bw=image.width*float(self.app.options.get('banner_size',60))/100;bh=bw/self.banner_aspect
-            x=(image.width-bw)*float(self.app.options.get('banner_x',.5));y=(image.height-bh)*float(self.app.options.get('banner_y',.5))
-            if 'banner_y' not in self.app.options:y={'top':image.height*.08,'bottom':image.height-bh-image.height*.08}.get(self.app.options.get('banner_position'),y)
+            bw=image.width*float(options.get('banner_size',60))/100;bh=bw/self.banner_aspect
+            x=(image.width-bw)*float(options.get('banner_x',.5));y=(image.height-bh)*float(options.get('banner_y',.5))
+            if 'banner_y' not in options:y={'top':image.height*.08,'bottom':image.height-bh-image.height*.08}.get(options.get('banner_position'),y)
             draw=ImageDraw.Draw(image);draw.rectangle((x,y,x+bw,y+bh),outline='#91aaff',width=1);draw.rectangle((x+bw-5,y+bh-5,x+bw+4,y+bh+4),fill='white')
         if getattr(self,'last_size',None)==image.size:return
         self.last_size=image.size

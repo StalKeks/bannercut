@@ -5,14 +5,19 @@ from pathlib import Path
 import imageio_ffmpeg
 
 
-def run(args):
+def run(args, stop=None):
+    if stop is not None:
+        from bot import render
+        result=render([imageio_ffmpeg.get_ffmpeg_exe(),'-hide_banner',*args],1,lambda value:None,stop)
+        if stop.is_set():raise ValueError('Задача отменена')
+        return result
     return subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-hide_banner',*args],capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 
 
-def boundaries(video, duration, target, smart=True):
+def boundaries(video, duration, target, smart=True, stop=None):
     pauses=[]
     if smart:
-        result=run(['-i',str(video),'-vn','-af','silencedetect=noise=-32dB:d=0.25','-f','null','-'])
+        result=run(['-i',str(video),'-vn','-af','silencedetect=noise=-32dB:d=0.25','-f','null','-'],stop)
         starts=re.findall(r'silence_start: ([0-9.]+)',result.stderr)
         ends=re.findall(r'silence_end: ([0-9.]+)',result.stderr)
         pauses=[(float(a)+float(b))/2 for a,b in zip(starts,ends)]
@@ -26,8 +31,8 @@ def boundaries(video, duration, target, smart=True):
     return cuts+[duration]
 
 
-def validate(path, expected):
-    result=run(['-v','error','-xerror','-i',str(path),'-map','0:v:0','-map','0:a?','-f','null','-'])
+def validate(path, expected, stop=None):
+    result=run(['-v','error','-xerror','-i',str(path),'-map','0:v:0','-map','0:a?','-f','null','-'],stop)
     if result.returncode or not Path(path).is_file() or Path(path).stat().st_size==0:
         raise ValueError('Результат повреждён: '+result.stderr[-600:])
     from bot import info

@@ -32,6 +32,7 @@ jobs:
           python smoke_test.py
           python regression_test.py
           python feature_test.py
+          python audit_test.py
       - name: Build desktop app
         run: python build.py
       - name: Test packaged application

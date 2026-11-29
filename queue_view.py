@@ -58,7 +58,7 @@ class QueueView(ctk.CTkScrollableFrame):
                     if status=='Ошибка' and path.parent.name=='input':
                         Button(card,text='Повторить',width=90,height=32,command=lambda p=path:self.app.retry_video(p)).pack(side='right',padx=10)
                     elif status=='Готово' or not bot.segments.is_segment(path):
-                        target=bot.result_path(path.name) if folder=='input' and status=='Готово' else path
+                        target=bot.result_path(path.name) if path.parent.name=='input' and status=='Готово' else path
                         Button(card,text='Открыть',width=80,height=32,command=lambda p=target:open_path(p)).pack(side='right',padx=10)
                     self.pool.submit(self.thumbnail,path,self.generation)
                 if len(rows)>self.limit:Button(self,text=f'Показать ещё · всего {len(rows)}',command=self.more).pack(pady=8)
