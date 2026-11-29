@@ -13,7 +13,7 @@ from ui import Button
 
 class QueueView(ctk.CTkScrollableFrame):
     def __init__(self,parent,app):
-        super().__init__(parent,height=30,fg_color='#10141e',corner_radius=12)
+        super().__init__(parent,height=30,fg_color='#111914',corner_radius=12)
         self.app=app;self.signature=None;self.stage='';self.limit=40
         self.results=queue.Queue();self.pool=ThreadPoolExecutor(max_workers=2)
         self.photos={};self.labels={};self.generation=0
@@ -46,14 +46,14 @@ class QueueView(ctk.CTkScrollableFrame):
                 self.signature=signature;self.generation+=1
                 for child in self.winfo_children():child.destroy()
                 self.labels={};self.photos={}
-                if not rows:ctk.CTkLabel(self,text='Добавьте видео — здесь появится очередь',text_color='#9299ad').pack(pady=24)
+                if not rows:ctk.CTkLabel(self,text='Добавьте видео — здесь появится очередь',text_color='#8b9e8f').pack(pady=24)
                 for path,status in rows[:self.limit]:
-                    card=ctk.CTkFrame(self,fg_color='#1a2030',corner_radius=12);card.pack(fill='x',pady=4,padx=4)
+                    card=ctk.CTkFrame(self,fg_color='#1b251f',corner_radius=12);card.pack(fill='x',pady=4,padx=4)
                     cover=ctk.CTkLabel(card,text='▶',width=64,height=50);cover.pack(side='left',padx=10,pady=8)
                     self.labels[str(path)]=cover
                     text=ctk.CTkFrame(card,fg_color='transparent');text.pack(side='left',fill='x',expand=True,pady=8)
                     title=path.name.removesuffix('.clip.json')
-                    ctk.CTkLabel(text,text=title if len(title)<70 else title[:67]+'…',anchor='w',font=('Segoe UI',11,'bold')).pack(fill='x')
+                    ctk.CTkLabel(text,text=title if len(title)<42 else title[:39]+'…',anchor='w',font=('Segoe UI',11,'bold')).pack(fill='x')
                     ctk.CTkLabel(text,text=status,text_color='#ff8f9f' if status=='Ошибка' else '#73dcb1' if status=='Готово' else '#a99acb',anchor='w',font=('Segoe UI',10)).pack(fill='x')
                     if status=='Ошибка' and path.parent.name=='input':
                         Button(card,text='Повторить',width=90,height=32,command=lambda p=path:self.app.retry_video(p)).pack(side='right',padx=10)

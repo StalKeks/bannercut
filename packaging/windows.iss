@@ -1,7 +1,7 @@
 [Setup]
 AppId=BannerCut
 AppName=BannerCut
-AppVersion=0.4.0
+AppVersion=0.5.0
 DefaultDirName={localappdata}\Programs\BannerCut
 DefaultGroupName=BannerCut
 PrivilegesRequired=lowest

@@ -16,21 +16,32 @@ DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format
 
 
 def settings_window(app):
+    if getattr(app,'style_window',None) is not None and app.style_window.winfo_exists():
+        app.style_window.lift();return
     if app.is_busy():
         messagebox.showinfo("Настройки", "Дождитесь окончания обработки."); return
     window = ctk.CTkToplevel(app.root)
+    app.style_window=window
     window.title('Оформление и пресеты')
     window.geometry('1080x780')
     window.minsize(980,700)
-    window.configure(fg_color='#0c0e14')
+    window.configure(fg_color='#0c0f12')
     content=ctk.CTkFrame(window,fg_color='transparent')
     window.grid_columnconfigure(0, weight=1)
     window.grid_rowconfigure(0, weight=1)
     content.grid(row=0, column=0, sticky='nsew')
     window.transient(app.root)
-    body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#161a25')
+    body = ctk.CTkScrollableFrame(content, width=410, corner_radius=16, fg_color='#171e1a')
     body.pack(side='left', fill='both', padx=20, pady=20)
     fields = {}
+    sections={name:ctk.CTkFrame(body,fg_color='transparent') for name in ('Видео','Субтитры','Поведение')}
+    def section(name):
+        for frame in sections.values():frame.pack_forget()
+        sections[name].pack(fill='x',pady=(8,12),before=preset_bar)
+    selector=ctk.CTkSegmentedButton(body,values=list(sections),command=section,height=36)
+    selector.pack(fill='x',padx=10,pady=(8,14))
+    preset_bar=ctk.CTkFrame(body,fg_color='transparent')
+    preset_bar.pack(fill='x',side='bottom')
     choices = {
         'completion_sound': {'Включён':True,'Выключен':False},
         'completion_popup': {'Показывать':True,'Не показывать':False},
@@ -47,16 +58,18 @@ def settings_window(app):
               'highlight_color':'Цвет текущего слова · HEX','source_policy':'Исходники после обработки'}
     ranges = {'banner_size':(10,100), 'banner_time':(1,99), 'font_size':(24,120), 'subtitle_margin':(30,700)}
     for key, label in labels.items():
-        ctk.CTkLabel(body, text=label).pack(anchor='w', padx=10, pady=(12,4))
+        category='Видео' if key in ('banner_size','banner_time','banner_position','format') else 'Субтитры' if key in ('font','font_size','subtitle_margin','highlight_color') else 'Поведение'
+        parent=sections[category]
+        ctk.CTkLabel(parent, text=label).pack(anchor='w', padx=10, pady=(12,4))
         if key in choices:
             mapping=choices[key]
             value=next((k for k,v in mapping.items() if v==app.options[key]), next(iter(mapping)))
-            field=ctk.CTkOptionMenu(body, values=list(mapping))
+            field=ctk.CTkOptionMenu(parent, values=list(mapping))
             field.set(value)
         elif key in ranges:
-            field=NumberSlider(body,*ranges[key],app.options[key])
+            field=NumberSlider(parent,*ranges[key],app.options[key])
         else:
-            field=ctk.CTkEntry(body, height=36)
+            field=ctk.CTkEntry(parent, height=36)
             field.insert(0,str(app.options[key]))
         field.pack(fill='x', padx=10)
         fields[key]=field
@@ -75,6 +88,7 @@ def settings_window(app):
         except ValueError as error:
             messagebox.showerror('Настройки',str(error),parent=window);return
         app.save_settings()
+        app.draw_preview()
         window.destroy()
 
     def save_preset():
@@ -103,6 +117,7 @@ def settings_window(app):
             app.draw_preview()
             live.request()
         except (ValueError,KeyError,StopIteration,TypeError) as error:messagebox.showerror('Пресет','Некорректный файл: '+str(error),parent=window)
+    selector.set('Видео');section('Видео')
     from live_preview import LivePreview
     live=LivePreview(content,app,collect)
     window.live_preview=live
@@ -114,8 +129,8 @@ def settings_window(app):
         else:
             field.bind('<KeyRelease>',live.request)
     (bot.ROOT/'presets').mkdir(exist_ok=True)
-    Button(body,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
-    Button(body,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
+    Button(preset_bar,text='Сохранить пресет',command=save_preset).pack(fill='x',padx=10,pady=(20,8))
+    Button(preset_bar,text='Загрузить пресет',command=load_preset).pack(fill='x',padx=10,pady=8)
     Button(window,text='Применить',height=42,command=apply).grid(row=1,column=0,sticky='ew',padx=20,pady=(0,20))
 
 
