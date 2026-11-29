@@ -52,11 +52,11 @@
 
 ### Главное окно
 
-![Главное окно BannerCut](docs/screenshots/main-caf62659.png)
+![Главное окно BannerCut](docs/screenshots/main-9938d554.png)
 
 ### Настройки оформления
 
-![Настройки баннера и субтитров](docs/screenshots/settings-ed9deab9.png)
+![Настройки баннера и субтитров](docs/screenshots/settings-2b94cf8b.png)
 
 ## Лицензия
 
