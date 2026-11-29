@@ -31,6 +31,18 @@ jobs:
         run: python smoke_test.py
       - name: Build desktop app
         run: python build.py
+      - name: Test packaged application
+        shell: python
+        run: |
+          import subprocess
+          import sys
+          if sys.platform == 'win32':
+              command = ['dist/BannerCut/BannerCut.exe', '--self-test']
+          elif sys.platform == 'darwin':
+              command = ['dist/BannerCut.app/Contents/MacOS/BannerCut', '--self-test']
+          else:
+              command = ['xvfb-run', '-a', 'dist/BannerCut/BannerCut', '--self-test']
+          subprocess.run(command, check=True, timeout=180)
       - name: Package
         shell: python
         run: |

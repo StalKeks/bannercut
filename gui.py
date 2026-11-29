@@ -324,6 +324,13 @@ class App:
 
 
 if __name__ == '__main__':
+    if '--self-test' in sys.argv:
+        import smoke_test
+        test_root = ctk.CTk()
+        test_root.withdraw()
+        test_root.update()
+        test_root.destroy()
+        raise SystemExit(0)
     from tkinterdnd2 import TkinterDnD
     class DropRoot(ctk.CTk, TkinterDnD.DnDWrapper):
         def __init__(self):
