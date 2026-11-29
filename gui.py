@@ -10,6 +10,7 @@ import traceback
 import bot
 from platform_utils import open_path
 import studio_tools
+from queue_view import QueueView
 import subtitle_editor
 import updates
 import notifications
@@ -95,7 +96,12 @@ class App:
         for folder, label in [('long_input','Длинные видео'), ('input','Короткие видео'), ('banner','Баннер'), ('output','Результаты ↗')]:
             (bot.ROOT / folder).mkdir(exist_ok=True)
             Button(folders, text=label, height=38, corner_radius=10, fg_color='#242b3c', hover_color='#343f58', command=lambda f=folder: open_path(bot.ROOT / f)).pack(side='left', fill='x', expand=True, padx=(0, 8))
-        self.log = ctk.CTkTextbox(journal, height=80, fg_color='#10141e', text_color='#bec8dc', corner_radius=12, border_width=0, font=('Consolas', 12), wrap='word', state='disabled')
+        tabs=ctk.CTkTabview(journal,fg_color='#10141e',height=80)
+        tabs.pack(fill='both',expand=True,padx=22,pady=(0,12))
+        self.queue_view=QueueView(tabs.add('Очередь'),self)
+        self.queue_view.pack(fill='both',expand=True)
+        log_tab=tabs.add('Журнал')
+        self.log = ctk.CTkTextbox(log_tab, height=40, fg_color='#10141e', text_color='#bec8dc', corner_radius=12, border_width=0, font=('Consolas', 12), wrap='word', state='disabled')
         self.log.pack(fill='both', expand=True, padx=22, pady=(0, 20))
         self.log.tag_config('error', foreground='#ff8f9f')
         self.log.tag_config('success', foreground='#73dcb1')
@@ -130,6 +136,12 @@ class App:
     def is_busy(self):
         return any(worker is not None and worker.is_alive() for worker in (self.worker,self.tool_worker))
 
+    def retry_video(self,path):
+        if self.is_busy():
+            messagebox.showinfo('Очередь','Дождитесь окончания текущей задачи.');return
+        self.once_names=[path.name]
+        self.start()
+
     def resume_queue(self):
         if self.is_busy():return
         path=bot.ROOT/'queue.json'
@@ -139,7 +151,9 @@ class App:
             data=json.loads(path.read_text(encoding='utf-8'))
             self.length.set(str(data['clip_seconds']))
             self.mode.set(next(k for k,v in self.mode_names.items() if v==data['mode']))
-            self.options={**studio_tools.DEFAULTS,**data.get('options',{})}
+            restored=dict(data.get('options',{}))
+            self.once_names=restored.pop('only_names',None)
+            self.options={**studio_tools.DEFAULTS,**restored}
             for key in ('text_color','outline_color'):
                 if key in data:self.colors[key]=data[key]
             self.draw_preview()
@@ -288,7 +302,12 @@ class App:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return
         self.save_settings()
-        self.active_options = (mode, self.colors['text_color'], self.colors['outline_color'], dict(self.options), self.report_progress)
+        run_options=dict(self.options)
+        if getattr(self,'once_names',None):
+            mode='banner'
+            run_options['only_names']=self.once_names
+            self.once_names=None
+        self.active_options = (mode, self.colors['text_color'], self.colors['outline_color'], run_options, self.report_progress)
         self.mode_select.configure(state='disabled')
         for _, button in self.color_buttons:
             button.configure(state='disabled')
@@ -330,6 +349,7 @@ class App:
             elif isinstance(item, tuple):
                 _, fraction, stage, done, total = item
                 self.progress_bar.set(fraction)
+                self.queue_view.set_stage(stage)
                 label = 'Нарезка' if stage.startswith('Нарезка') else 'Обработка'
                 self.status.configure(text=f'{label} · {done}/{total} · {round(fraction*100)}%' if total else stage)
                 self.root.title('BannerCut · ' + stage[:65])

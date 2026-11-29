@@ -66,3 +66,10 @@ with tempfile.TemporaryDirectory() as directory:
     finally:
         bot.ROOT,captions.ROOT,captions._model=previous_root,previous_captions_root,previous_model
 print('PASS direct segments, exact audio windows, failed-part recovery and original retention')
+
+from subtitle_editor import group_words, edited_words
+groups=group_words([(0,.5,"one"),(.5,1,"two"),(1,1.5,"three")])
+words=edited_words(groups,["new words"])
+assert words==[(0,.75,"new"),(.75,1.5,"words")]
+assert edited_words(groups,[""])==[]
+print("PASS subtitle text editing preserves protected group boundaries")

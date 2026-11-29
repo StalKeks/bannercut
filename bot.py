@@ -260,7 +260,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
-    if mode == 'all':
+    if mode == 'all' and not options.get('only_names'):
         queue['errors'].extend(segments.plan(ROOT,clip_seconds,options.get('smart_cut',True),stop,progress))
     if mode == 'split':
         queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
@@ -278,6 +278,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         if len(banners) == 1:
             banner = banners[0]
             videos = sorted((p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO or segments.is_segment(p)),key=lambda p:p.name.casefold())
+            if options.get('only_names'):videos=[p for p in videos if p.name in options['only_names']]
             for index, video in enumerate(videos):
                 progress(index / max(1, len(videos)), video.name, index, len(videos))
                 if stop.is_set():
@@ -286,10 +287,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps(options, sort_keys=True), edit_signature(video))
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video))
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 output = result_path(video.name)
-                if state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
+                if not options.get('only_names') and state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
                     continue
                 temp = output.with_suffix('.partial.mp4')
                 queue['current']=video.name

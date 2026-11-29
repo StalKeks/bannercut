@@ -1,44 +1,94 @@
 import queue
 import threading
+import subprocess
+from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 import captions
+import bot
+from platform_utils import open_path
 from ui import Button
 
 
+def group_words(words):
+    return [(group[0][0],group[-1][1],' '.join(w[2] for w in group)) for offset in range(0,len(words),3) if (group:=words[offset:offset+3])]
+
+
+def edited_words(groups,texts):
+    result=[]
+    for (start,end,_),text in zip(groups,texts):
+        tokens=text.split()
+        for index,word in enumerate(tokens):
+            a=start+(end-start)*index/len(tokens);b=start+(end-start)*(index+1)/len(tokens)
+            result.append((a,b,word))
+    return result
+
+
 def open_editor(app):
-    if app.is_busy():
-        messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
-    path=filedialog.askopenfilename(title='Короткое видео для субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm')])
+    if app.is_busy():messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
+    path=filedialog.askopenfilename(title='Видео для исправления субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео и задания','*.mp4 *.mov *.mkv *.webm *.clip.json')])
     if not path:return
-    window=ctk.CTkToplevel(app.root);window.title('Редактор субтитров');window.geometry('800x660')
-    ctk.CTkLabel(window,text='Исправьте слова до экспорта',font=('Segoe UI',20,'bold')).pack(pady=16)
+    window=ctk.CTkToplevel(app.root);window.title('Редактор субтитров');window.geometry('900x700')
+    ctk.CTkLabel(window,text='Исправляй слова, а не таймкоды',font=('Segoe UI',22,'bold')).pack(pady=(18,4))
     status=ctk.CTkLabel(window,text='Распознавание речи…');status.pack()
-    ctk.CTkLabel(window,text='Одна строка: начало  конец  слово. Время — в секундах с точкой.').pack(pady=8)
-    text=ctk.CTkTextbox(window,font=('Consolas',14));text.pack(fill='both',expand=True,padx=20,pady=10)
-    text.configure(state='disabled')
-    def save():
-        try:captions.save_edits(path,text.get('1.0','end'))
-        except (ValueError,OSError) as error:messagebox.showerror('Субтитры',str(error),parent=window);return
-        status.configure(text='Сохранено. Выберите это видео в input и запустите обработку.')
-    button=Button(window,text='Сохранить исправления',command=save,state='disabled');button.pack(pady=16)
-    results=queue.Queue()
-    cancel=threading.Event()
-    app.tool_stop=cancel
-    def close_editor():
-        cancel.set()
-        window.destroy()
+    ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#9299ad').pack(pady=8)
+    body=ctk.CTkScrollableFrame(window,fg_color='#10141e');body.pack(fill='both',expand=True,padx=20,pady=10)
+    navigation=ctk.CTkFrame(window,fg_color='transparent');navigation.pack(fill='x',padx=20,pady=8)
+    data={'groups':[],'texts':[],'page':0,'entries':[]}
+    results=queue.Queue();cancel=threading.Event();app.tool_stop=cancel
+    def close_editor():cancel.set();window.destroy()
     window.protocol('WM_DELETE_WINDOW',close_editor)
+
+    def sync():
+        for index,entry in data['entries']:data['texts'][index]=entry.get()
+
+    def listen(start,end):
+        def work():
+            try:
+                source=path;offset=start
+                if bot.segments.is_segment(path):
+                    clip=bot.segments.read(path);source=clip['source'];offset+=clip['start']
+                folder=bot.ROOT/'previews';folder.mkdir(exist_ok=True)
+                target=folder/f'fragment-{threading.get_ident()}.wav'
+                result=subprocess.run([bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-ss',str(offset),'-i',str(source),'-t',str(end-start),'-vn',str(target)],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
+                if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace')[-300:])
+                results.put(('audio',target))
+            except Exception as error:results.put(('error',str(error)))
+        threading.Thread(target=work,daemon=True).start()
+
+    def render(page):
+        sync();data['page']=page;data['entries']=[]
+        for child in body.winfo_children():child.destroy()
+        first=page*40
+        for index in range(first,min(first+40,len(data['groups']))):
+            start,end,_=data['groups'][index]
+            row=ctk.CTkFrame(body,fg_color='#1a2030',corner_radius=12);row.pack(fill='x',pady=4,padx=4)
+            ctk.CTkLabel(row,text=f'{start:.1f}–{end:.1f} с',width=105,text_color='#9299ad').pack(side='left',padx=10)
+            entry=ctk.CTkEntry(row,height=38,border_width=0,fg_color='#242b3c');entry.pack(side='left',fill='x',expand=True,pady=10);entry.insert(0,data['texts'][index]);data['entries'].append((index,entry))
+            Button(row,text='▶ Слушать',width=105,height=34,command=lambda a=start,b=end:listen(a,b)).pack(side='right',padx=10)
+        status.configure(text=f'Фрагменты {first+1 if data["groups"] else 0}–{min(first+40,len(data["groups"]))} из {len(data["groups"])}')
+        previous.configure(state='normal' if page else 'disabled')
+        following.configure(state='normal' if first+40<len(data['groups']) else 'disabled')
+
+    def save():
+        sync();words=edited_words(data['groups'],data['texts'])
+        try:captions.save_edits(path,'\n'.join(f'{a:.6f} {b:.6f} {word}' for a,b,word in words))
+        except (ValueError,OSError) as error:messagebox.showerror('Субтитры',str(error),parent=window);return
+        status.configure(text='Исправления сохранены и будут использованы при следующем экспорте.')
+    previous=Button(navigation,text='← Назад',state='disabled',command=lambda:render(data['page']-1));previous.pack(side='left')
+    following=Button(navigation,text='Дальше →',state='disabled',command=lambda:render(data['page']+1));following.pack(side='left',padx=8)
+    save_button=Button(navigation,text='Сохранить исправления',state='disabled',command=save);save_button.pack(side='right')
     def work():
-        try:results.put((captions.transcribe_words(path,stop=cancel),None))
-        except Exception as error:results.put((None,str(error)))
+        try:results.put(('words',captions.transcribe_words(path,stop=cancel)))
+        except Exception as error:results.put(('error',str(error)))
     app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()
     def poll():
         if not window.winfo_exists():return
-        if results.empty():window.after(150,poll);return
-        words,error=results.get()
-        if error:status.configure(text='Ошибка: '+error);return
-        text.configure(state='normal');text.insert('1.0','\n'.join(f'{start:.3f} {end:.3f} {word}' for start,end,word in words))
-        status.configure(text='Исправьте текст и сохраните. Изменения учитываются при следующем экспорте.')
-        button.configure(state='normal')
+        while not results.empty():
+            kind,value=results.get()
+            if kind=='error':status.configure(text='Ошибка: '+value)
+            elif kind=='audio':open_path(value)
+            else:
+                data['groups']=group_words(value);data['texts']=[g[2] for g in data['groups']];render(0);save_button.configure(state='normal')
+        window.after(150,poll)
     poll()
