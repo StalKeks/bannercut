@@ -17,6 +17,8 @@
 
 ### Готовые сборки
 
+**[Скачать последнюю версию для Windows, macOS и Linux](https://github.com/StalKeks/bannercut/releases/latest)** — Python устанавливать не нужно.
+
 [GitHub Actions → Desktop builds](../../actions/workflows/build.yml) собирает Windows x64, macOS Apple Silicon и Linux x64. Скачивайте артефакт только из успешно завершившегося запуска. Сборки unsigned: подпись Apple/Windows и нотариализация не настроены. macOS Intel пока не включён в матрицу. Linux-сборка ориентирована на Ubuntu 22.04 и новее.
 
 Архив нужно распаковать целиком: Windows — `BannerCut.exe`, macOS — `BannerCut.app`, Linux — `BannerCut/BannerCut`. Готовые сборки хранят данные в `~/BannerCut`; запуск из исходников сохраняет прежнее поведение — данные рядом с проектом.
