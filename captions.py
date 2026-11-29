@@ -2,6 +2,9 @@ from pathlib import Path
 import json
 import hashlib
 import threading
+import tempfile
+import subprocess
+import segments
 from platform_utils import ROOT
 
 _model = None
@@ -77,11 +80,18 @@ def transcribe_words(video, stop=None):
             from faster_whisper import WhisperModel
             print('Загрузка модели субтитров...',flush=True)
             _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(ROOT/'models'))
-        segments,_=_model.transcribe(str(video),word_timestamps=True,vad_filter=True)
-        words=[]
-        for segment in segments:
-            if stop is not None and stop.is_set():raise ValueError('Распознавание отменено')
-            words.extend((w.start,w.end,w.word.strip()) for w in (segment.words or []) if w.word.strip())
+        with tempfile.TemporaryDirectory() as directory:
+            audio=str(video)
+            if segments.is_segment(video):
+                from bot import imageio_ffmpeg
+                audio=str(Path(directory)/'audio.wav')
+                result=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error',*segments.input_args(video),'-vn','-ac','1','-ar','16000',audio],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace'))
+            recognized,_=_model.transcribe(audio,word_timestamps=True,vad_filter=True)
+            words=[]
+            for segment in recognized:
+                if stop is not None and stop.is_set():raise ValueError('Распознавание отменено')
+                words.extend((w.start,w.end,w.word.strip()) for w in (segment.words or []) if w.word.strip())
         path.write_text(json.dumps({'words':words,'edited':False},ensure_ascii=False),encoding='utf-8')
         return words
 

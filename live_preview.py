@@ -63,21 +63,27 @@ class LivePreview:
             try:
                 with tempfile.TemporaryDirectory() as directory:
                     d=Path(directory);f=bot.imageio_ffmpeg.get_ffmpeg_exe()
-                    def run(args):
-                        r=subprocess.run([f,'-v','error','-y',*args],capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                        if r.returncode:raise ValueError(r.stderr[-400:])
-                    # One-second samples keep live changes fast and never touch originals.
-                    run(['-i',str(source),'-t','1','-an','-vf','scale=640:-2','-c:v','libx264','-preset','ultrafast',str(d/'video.mp4')])
+                    from io import BytesIO
                     banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
-                    if not banners:raise ValueError('Добавьте баннер в папку banner')
-                    run([*(['-loop','1'] if banners[0].suffix.lower() in bot.IMAGE else []),'-i',str(banners[0]),'-t','1','-an','-vf','scale=640:-2','-c:v','libx264','-preset','ultrafast',str(d/'banner.mp4')])
-                    captions.write_ass([(0,1,'ТВОИ'),(1,2,'НОВЫЕ'),(2,3,'СУБТИТРЫ')],d/'text.ass',colors['text_color'],colors['outline_color'],options)
-                    args=bot.command(d/'video.mp4',d/'banner.mp4',d/'out.mp4',d/'text.ass',options)
-                    r=subprocess.run(args,capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                    if r.returncode:raise ValueError(r.stderr[-400:])
-                    t=float(options['banner_time'])/100
-                    run(['-ss',str(t+0.3 if ad else max(.01,t/2)),'-i',str(d/'out.mp4'),'-frames:v','1',str(d/'frame.png')])
-                    image=Image.open(d/'frame.png').convert('RGB');image.load()
+                    if len(banners)!=1:raise ValueError('Нужен один баннер в папке banner')
+                    duration=bot.info(source)[0]
+                    moment=duration*float(options.get('banner_time',50))/100
+                    args=[f,'-v','error','-ss',str(min(moment,max(0,duration-.05))),*bot.segments.input_args(source)]
+                    filters,canvas=bot.canvas_filters(options)
+                    if ad:
+                        args+=['-i',str(banners[0])]
+                        filters+=[f'[1:v][{canvas}]scale2ref=w=iw*{float(options.get("banner_size",60))/100}:h=ow/mdar[small][bg]']
+                        y={'top':'H*0.08','bottom':'H-h-H*0.08'}.get(options.get('banner_position'),'(H-h)/2')
+                        filters+=[f'[bg][small]overlay=(W-w)/2:{y}[styled]']
+                    else:
+                        captions.write_ass([(0,1,'ТВОИ'),(1,2,'НОВЫЕ'),(2,3,'СУБТИТРЫ')],d/'text.ass',colors['text_color'],colors['outline_color'],options)
+                        escaped=str(d/'text.ass').replace('\\','/').replace(':',r'\:').replace("'",r"\'")
+                        filters+=[f"[{canvas}]setpts=PTS-STARTPTS,ass=filename='{escaped}'[styled]"]
+                    filters+=['[styled]scale=420:470:force_original_aspect_ratio=decrease[frame]']
+                    args+=['-filter_complex',';'.join(filters),'-map','[frame]','-frames:v','1','-an','-f','image2pipe','-vcodec','png','-']
+                    result=subprocess.run(args,capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                    if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace')[-400:])
+                    image=Image.open(BytesIO(result.stdout)).convert('RGB');image.load()
                     self.queue.put((version,image,None))
             except Exception as error:self.queue.put((version,None,str(error)))
         threading.Thread(target=work,daemon=True).start()

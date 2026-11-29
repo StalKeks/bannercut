@@ -7,6 +7,7 @@ import subprocess
 import time
 import shutil
 import quality
+import segments
 import threading
 from pathlib import Path
 
@@ -17,7 +18,15 @@ VIDEO = {'.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'}
 IMAGE = {'.png', '.jpg', '.jpeg', '.webp'}
 
 
+def result_path(name):
+    if segments.is_segment(name):return ROOT/'output'/(name.removesuffix('.clip.json')+'.mp4')
+    return ROOT/'output'/(name+'.mp4')
+
+
 def info(path):
+    if segments.is_segment(path):
+        data=segments.read(path)
+        return data['duration'],info(data['source'])[1]
     r = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-i', str(path)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     match = re.search(r'Duration: (\d+):(\d+):(\d+\.\d+)', r.stderr)
@@ -27,11 +36,7 @@ def info(path):
     return h * 3600 + m * 60 + sec, 'Audio:' in r.stderr
 
 
-def command(video, banner, output, captions=None, options=None):
-    options = options or {}
-    duration, has_audio = info(video)
-    ad_duration, ad_audio = info(banner) if banner.suffix.lower() in VIDEO else (5, False)
-    mid = max(0.05, min(duration - 0.05, duration * float(options.get('banner_time', 50)) / 100))
+def canvas_filters(options):
     source = '0:v'
     prefix = []
     fmt = options.get('format', 'original')
@@ -41,6 +46,15 @@ def command(video, banner, output, captions=None, options=None):
     elif fmt == 'blur':
         prefix += ['[0:v]split[back][front]', '[back]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2[blurred]', '[front]scale=720:1280:force_original_aspect_ratio=decrease[fit]', '[blurred][fit]overlay=(W-w)/2:(H-h)/2,setsar=1[formatted]']
         source = 'formatted'
+    return prefix,source
+
+
+def command(video, banner, output, captions=None, options=None):
+    options = options or {}
+    duration, has_audio = info(video)
+    ad_duration, ad_audio = info(banner) if banner.suffix.lower() in VIDEO else (5, False)
+    mid = max(0.05, min(duration - 0.05, duration * float(options.get('banner_time', 50)) / 100))
+    prefix,source = canvas_filters(options)
     prefix += [f'[{source}]split[clean][caption_source]']
     source = 'caption_source'
     if captions is not None:
@@ -70,7 +84,7 @@ def command(video, banner, output, captions=None, options=None):
     filters += ['[v0][pre][v1][advert][v2][post]concat=n=3:v=1:a=1[out][audio]']
     loop = ['-loop', '1'] if banner.suffix.lower() in IMAGE else []
     return [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
-            '-nostdin', '-y', '-i', str(video), *loop, '-i', str(banner),
+            '-nostdin', '-y', *segments.input_args(video), *loop, '-i', str(banner),
             '-filter_complex', ';'.join(filters), '-map', '[out]', '-map', '[audio]',
             '-c:v', 'libx264', '-crf', '20', '-preset', 'fast', '-pix_fmt', 'yuv420p',
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
@@ -154,8 +168,8 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
                 state[video.name] = entry
                 state_path.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
             if all((ROOT / 'input' / part).is_file() or
-                   ((ROOT / 'output' / (part + '.mp4')).is_file() and
-                    (ROOT / 'output' / (part + '.mp4')).stat().st_size > 0)
+                   (result_path(part).is_file() and
+                    result_path(part).stat().st_size > 0)
                    for part in entry['parts']):
                 continue
             print('Восстановление отсутствующих частей: ' + video.name, flush=True)
@@ -217,11 +231,12 @@ def cleanup_long_sources(policy='delete'):
             continue
         if [source.stat().st_size, source.stat().st_mtime_ns] != entry['stamp']:
             continue
-        if all(part in processed and (ROOT / 'output' / (part + '.mp4')).is_file()
-               and (ROOT / 'output' / (part + '.mp4')).stat().st_size > 0 for part in entry['parts']):
+        if all(part in processed and result_path(part).is_file()
+               and result_path(part).stat().st_size > 0 for part in entry['parts']):
             try:
                 dispose_source(source, policy)
-                print('Удалён длинный исходник: ' + name, flush=True)
+                action={'keep':'Сохранён исходник: ','archive':'Архивирован исходник: '}.get(policy,'Удалён длинный исходник: ')
+                print(action + name,flush=True)
             except OSError as error:
                 print('Не удалось удалить длинный исходник: ' + str(error), flush=True)
 
@@ -245,7 +260,9 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     long_observed = {}
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
-    if mode in ('all', 'split'):
+    if mode == 'all':
+        queue['errors'].extend(segments.plan(ROOT,clip_seconds,options.get('smart_cut',True),stop,progress))
+    if mode == 'split':
         queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
         if stop.wait(2):
             return
@@ -260,18 +277,18 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         banners = [p for p in (ROOT / 'banner').iterdir() if p.suffix.lower() in IMAGE | VIDEO]
         if len(banners) == 1:
             banner = banners[0]
-            videos = [p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO]
+            videos = [p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO or segments.is_segment(p)]
             for index, video in enumerate(videos):
                 progress(index / max(1, len(videos)), video.name, index, len(videos))
                 if stop.is_set():
                     break
-                if video.suffix.lower() not in VIDEO:
+                if video.suffix.lower() not in VIDEO and not segments.is_segment(video):
                     continue
                 from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
                          banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps(options, sort_keys=True), edit_signature(video))
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
-                output = ROOT / 'output' / (video.name + '.mp4')
+                output = result_path(video.name)
                 if state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
                     continue
                 temp = output.with_suffix('.partial.mp4')
