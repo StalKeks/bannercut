@@ -28,7 +28,7 @@ def open_editor(app):
     if app.is_busy():messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
     path=filedialog.askopenfilename(title='Видео для исправления субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео и задания','*.mp4 *.mov *.mkv *.webm *.clip.json')])
     if not path:return
-    window=ctk.CTkToplevel(app.root);window.title('Редактор субтитров');window.geometry('900x700')
+    window=ctk.CTkToplevel(app.root);window.title('Редактор субтитров');window.geometry('900x700');window.configure(fg_color='#0c0e14')
     ctk.CTkLabel(window,text='Исправляй слова, а не таймкоды',font=('Segoe UI',22,'bold')).pack(pady=(18,4))
     status=ctk.CTkLabel(window,text='Распознавание речи…');status.pack()
     ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#9299ad').pack(pady=8)

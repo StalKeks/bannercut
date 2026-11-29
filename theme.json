@@ -272,24 +272,24 @@
     "corner_radius": 6,
     "border_width": 2,
     "fg_color": [
-      "#979DA2",
-      "gray29"
+      "#242b3c",
+      "#242b3c"
     ],
     "selected_color": [
-      "#3B8ED0",
-      "#1F6AA5"
+      "#7954d9",
+      "#7954d9"
     ],
     "selected_hover_color": [
-      "#36719F",
-      "#144870"
+      "#936df0",
+      "#936df0"
     ],
     "unselected_color": [
-      "#979DA2",
-      "gray29"
+      "#242b3c",
+      "#242b3c"
     ],
     "unselected_hover_color": [
-      "gray70",
-      "gray41"
+      "#343f58",
+      "#343f58"
     ],
     "text_color": [
       "#DCE4EE",
