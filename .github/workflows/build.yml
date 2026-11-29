@@ -28,7 +28,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y python3-tk libgl1 libegl1 libxkbcommon0 xvfb
       - run: python -m pip install -r requirements.txt pyinstaller pyinstaller-hooks-contrib
       - name: Smoke check
-        run: python smoke_test.py
+        run: |
+          python smoke_test.py
+          python regression_test.py
       - name: Build desktop app
         run: python build.py
       - name: Test packaged application

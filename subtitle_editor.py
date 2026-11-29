@@ -7,7 +7,7 @@ from ui import Button
 
 
 def open_editor(app):
-    if app.worker and app.worker.is_alive():
+    if app.is_busy():
         messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
     path=filedialog.askopenfilename(title='Короткое видео для субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm')])
     if not path:return
@@ -26,7 +26,7 @@ def open_editor(app):
     def work():
         try:results.put((captions.transcribe_words(path),None))
         except Exception as error:results.put((None,str(error)))
-    app.worker=threading.Thread(target=work,daemon=True);app.worker.start()
+    app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()
     def poll():
         if not window.winfo_exists():return
         if results.empty():window.after(150,poll);return

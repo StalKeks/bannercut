@@ -23,6 +23,7 @@ class App:
     def __init__(self, root):
         self.root = root
         self.worker = None
+        self.tool_worker = None
         self.stop = threading.Event()
         self.messages = queue.Queue()
         self.closing = False
@@ -126,8 +127,11 @@ class App:
         self.append('Выбери режим, добавь видео и нажми «Начать обработку».')
         root.after(150, self.poll)
 
+    def is_busy(self):
+        return any(worker is not None and worker.is_alive() for worker in (self.worker,self.tool_worker))
+
     def resume_queue(self):
-        if self.worker and self.worker.is_alive():return
+        if self.is_busy():return
         path=bot.ROOT/'queue.json'
         if not path.exists():
             messagebox.showinfo('Очередь','Сохранённой очереди пока нет.');return
@@ -269,7 +273,7 @@ class App:
         pass
 
     def start(self):
-        if self.worker and self.worker.is_alive():
+        if self.is_busy():
             return
         try:
             seconds = int(self.length.get())
@@ -343,10 +347,13 @@ class App:
             if self.closing:
                 self.root.destroy()
                 return
+        if self.closing and not self.is_busy():
+            self.root.destroy()
+            return
         self.root.after(150, self.poll)
 
     def close(self):
-        if self.worker and self.worker.is_alive():
+        if self.is_busy():
             self.closing = True
             self.request_stop()
         else:

@@ -31,15 +31,14 @@ PlayResY: 1920
 WrapStyle: 2
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,1,2,70,70,290,1
+Style: Default,{font},{size},&H00{base},&H00{base},&H00{outline},&H80000000,-1,0,0,0,100,100,0,0,1,4,1,2,70,70,{margin},1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    header = header.replace('&H00FFFFFF', '&H00' + base).replace('&H00000000', '&H00' + outline)
     font = str(options.get('font', 'Arial')).replace(',', '').replace('\n', '')
     size = int(options.get('font_size', 68))
     margin = int(options.get('subtitle_margin', 290))
-    header = header.replace('Default,Arial,68,', f'Default,{font},{size},').replace(',290,1', f',{margin},1')
+    header = header.format(font=font, size=size, base=base, outline=outline, margin=margin)
     highlight = ass_color(options.get('highlight_color', '#FFFF00'))
     lines = [header]
     for offset in range(0, len(words), 3):
@@ -69,7 +68,7 @@ def edit_signature(video):
     return hashlib.sha256(json.dumps(data['words'],ensure_ascii=False).encode()).hexdigest() if data.get('edited') else ''
 
 
-def transcribe_words(video):
+def transcribe_words(video, stop=None):
     global _model
     path=transcript_path(video)
     with _model_lock:
@@ -79,7 +78,10 @@ def transcribe_words(video):
             print('Загрузка модели субтитров...',flush=True)
             _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(ROOT/'models'))
         segments,_=_model.transcribe(str(video),word_timestamps=True,vad_filter=True)
-        words=[(w.start,w.end,w.word.strip()) for segment in segments for w in (segment.words or []) if w.word.strip()]
+        words=[]
+        for segment in segments:
+            if stop is not None and stop.is_set():raise ValueError('Распознавание отменено')
+            words.extend((w.start,w.end,w.word.strip()) for w in (segment.words or []) if w.word.strip())
         path.write_text(json.dumps({'words':words,'edited':False},ensure_ascii=False),encoding='utf-8')
         return words
 
@@ -101,5 +103,5 @@ def save_edits(video, text):
     temporary.replace(path)
 
 
-def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options=None):
-    write_ass(transcribe_words(video),path,text_color,outline_color,options)
+def generate(video, path, text_color='#FFFFFF', outline_color='#000000', options=None, stop=None):
+    write_ass(transcribe_words(video,stop),path,text_color,outline_color,options)

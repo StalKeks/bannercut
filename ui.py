@@ -5,10 +5,12 @@ class Button(ctk.CTkButton):
     def __init__(self, master, **kwargs):
         if kwargs.get('text') != '':
             primary = kwargs.get('fg_color') in ('#8b5cf6', '#7954d9') or kwargs.get('text') == 'Применить'
-            kwargs.update(fg_color='#8b5cf6' if primary else '#242b3c',
+            defaults = dict(fg_color='#8b5cf6' if primary else '#242b3c',
                           hover_color='#a078fa' if primary else '#343f58',
                           corner_radius=12, height=40, font=('Segoe UI', 12, 'bold'),
                           border_width=0, text_color='#f0edf9')
+            for key,value in defaults.items():
+                kwargs.setdefault(key,value)
         super().__init__(master, **kwargs)
 
 

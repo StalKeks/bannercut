@@ -7,6 +7,7 @@ import subprocess
 import time
 import shutil
 import quality
+import threading
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -75,17 +76,31 @@ def command(video, banner, output, captions=None, options=None):
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
 
 
-def render(args, duration, on_progress):
+def render(args, duration, on_progress, stop=None):
     args = args[:1] + ['-progress', 'pipe:1', '-nostats'] + args[1:]
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors,
                                    text=True, encoding='utf-8', errors='replace',
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done=threading.Event()
+        def cancel():
+            while not done.wait(.1):
+                if stop is not None and stop.is_set():
+                    try:
+                        process.terminate()
+                        try:process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:process.kill()
+                    except OSError:pass
+                    return
+        watcher=threading.Thread(target=cancel,daemon=True)
+        watcher.start()
         for line in process.stdout:
             if line.startswith('out_time_us='):
                 try: on_progress(min(1, int(line.split('=')[1]) / 1000000 / duration))
                 except ValueError: pass
         process.wait()
+        done.set()
+        watcher.join(timeout=4)
         errors.seek(0)
         return subprocess.CompletedProcess(args, process.returncode, stderr=errors.read().decode('utf-8', errors='replace'))
 
@@ -117,13 +132,14 @@ def remove_processed_source(video, output, stamp, policy='delete'):
     return True
 
 
-def split_long_videos(observed, clip_seconds=60, progress=None, smart=True):
+def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop=None):
     progress = progress or (lambda *args: None)
     state_path = ROOT / 'split_processed.json'
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
     errors=[]
     sources = [p for p in (ROOT / 'long_input').iterdir() if p.is_file() and p.suffix.lower() in VIDEO]
     for source_index, video in enumerate(sources):
+        if stop is not None and stop.is_set():break
         if not video.is_file() or video.suffix.lower() not in VIDEO:
             continue
         stamp = (video.stat().st_size, video.stat().st_mtime_ns)
@@ -155,6 +171,7 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True):
                 staged = []
                 cuts = quality.boundaries(video, duration, clip_seconds, smart)
                 for index in range(len(cuts)-1):
+                    if stop is not None and stop.is_set():raise ValueError('Нарезка отменена')
                     part = Path(directory) / f'{video.stem}_{key[:8]}_part{index+1:03d}.mp4'
                     args = [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
                             '-nostdin', '-y', '-ss', str(cuts[index]), '-i', str(video),
@@ -162,7 +179,7 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True):
                             '-c:v', 'libx264', '-preset', 'fast', '-crf', '20',
                             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(part)]
                     part_duration = cuts[index+1]-cuts[index]
-                    result = render(args, part_duration, lambda fraction: progress((source_index + (cuts[index] + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)))
+                    result = render(args, part_duration, lambda fraction: progress((source_index + (cuts[index] + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)), stop)
                     if result.returncode:
                         raise ValueError(result.stderr)
                     staged.append(part)
@@ -229,10 +246,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
     if mode in ('all', 'split'):
-        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True)))
+        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
         if stop.wait(2):
             return
-        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True)))
+        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
     if mode == 'split':
         progress(1, 'Нарезка завершена', 0, 0)
         queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
@@ -269,9 +286,10 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                             captions = Path(caption_dir) / 'subtitles.ass'
                             print('Распознавание речи: ' + video.name, flush=True)
                             progress(index / max(1, len(videos)), 'Распознавание речи: ' + video.name, index, len(videos))
-                            generate(video, captions, text_color, outline_color, options)
-                        result = render(command(video, banner, temp, captions, options), info(video)[0] + (info(banner)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)))
+                            generate(video, captions, text_color, outline_color, options, stop=stop)
+                        result = render(command(video, banner, temp, captions, options), info(video)[0] + (info(banner)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)), stop)
                 except (ValueError, RuntimeError, OSError) as error:
+                    temp.unlink(missing_ok=True)
                     queue['errors'].append(video.name + ': ' + str(error))
                     quality.save_queue(ROOT,queue)
                     print(error, flush=True)
@@ -289,6 +307,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     progress(index/max(1,len(videos)), 'Проверка результата: '+video.name,index,len(videos))
                     quality.validate(temp, info(video)[0]+(info(banner)[0] if banner.suffix.lower() in VIDEO else 5))
                 except ValueError as error:
+                    temp.unlink(missing_ok=True)
                     queue['errors'].append(video.name + ': ' + str(error))
                     quality.save_queue(ROOT,queue)
                     print(error,flush=True)

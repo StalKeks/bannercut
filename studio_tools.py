@@ -16,7 +16,7 @@ DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format
 
 
 def settings_window(app):
-    if app.worker and app.worker.is_alive():
+    if app.is_busy():
         messagebox.showinfo("Настройки", "Дождитесь окончания обработки."); return
     window = ctk.CTkToplevel(app.root)
     window.title('Оформление и пресеты')
@@ -120,7 +120,7 @@ def settings_window(app):
 
 
 def import_files(app, paths):
-    if app.worker and app.worker.is_alive():
+    if app.is_busy():
         messagebox.showinfo('Импорт','Дождитесь окончания обработки.');return
     destination='input' if app.mode.get()=='Баннер + субтитры' else 'long_input'
     count=0
@@ -139,7 +139,7 @@ def import_files(app, paths):
 
 
 def preview(app):
-    if app.worker and app.worker.is_alive():return
+    if app.is_busy():return
     path=filedialog.askopenfilename(title='Видео для предпросмотра',filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm *.avi *.m4v')])
     if not path:return
     banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
@@ -165,4 +165,4 @@ def preview(app):
             app.write('Предпросмотр готов. Исходник сохранён.')
             open_path(output)
         except Exception as error:app.write('Ошибка предпросмотра: '+str(error))
-    app.worker=threading.Thread(target=work,daemon=True);app.worker.start()
+    app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()
