@@ -8,7 +8,7 @@ import customtkinter as ctk
 import captions
 import bot
 from platform_utils import open_path
-from ui import Button
+from ui import Button, FONT
 
 
 def group_words(words):
@@ -36,7 +36,7 @@ def open_editor(app):
     path=filedialog.askopenfilename(title='Видео для исправления субтитров',initialdir=str(captions.ROOT/'input'),filetypes=[('Видео и задания','*.mp4 *.mov *.mkv *.webm *.clip.json')])
     if not path:return
     window=ctk.CTkToplevel(app.root);app.editor_window=window;window.title('Редактор субтитров');window.geometry('900x700');window.configure(fg_color='#0e1014')
-    ctk.CTkLabel(window,text='Исправляй слова, а не таймкоды',font=('Segoe UI',22,'bold')).pack(pady=(18,4))
+    ctk.CTkLabel(window,text='Исправляй слова, а не таймкоды',font=(FONT,22,'bold')).pack(pady=(18,4))
     status=ctk.CTkLabel(window,text='Распознавание речи…');status.pack()
     ctk.CTkLabel(window,text='Время защищено. Новые слова автоматически размещаются внутри фрагмента.',text_color='#91939b').pack(pady=8)
     body=ctk.CTkScrollableFrame(window,fg_color='#12151b');body.pack(fill='both',expand=True,padx=20,pady=10)

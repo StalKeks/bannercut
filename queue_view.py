@@ -8,7 +8,7 @@ import customtkinter as ctk
 from PIL import Image
 import bot
 from platform_utils import open_path
-from ui import Button
+from ui import Button, FONT
 
 
 class QueueView(ctk.CTkScrollableFrame):
@@ -53,8 +53,8 @@ class QueueView(ctk.CTkScrollableFrame):
                     self.labels[str(path)]=cover
                     text=ctk.CTkFrame(card,fg_color='transparent');text.pack(side='left',fill='x',expand=True,pady=8)
                     title=path.name.removesuffix('.clip.json')
-                    ctk.CTkLabel(text,text=title if len(title)<42 else title[:39]+'…',anchor='w',font=('Segoe UI',11,'bold')).pack(fill='x')
-                    ctk.CTkLabel(text,text=status,text_color='#ff8f9f' if status=='Ошибка' else '#73dcb1' if status=='Готово' else '#a99acb',anchor='w',font=('Segoe UI',10)).pack(fill='x')
+                    ctk.CTkLabel(text,text=title if len(title)<42 else title[:39]+'…',anchor='w',font=(FONT,11,'bold')).pack(fill='x')
+                    ctk.CTkLabel(text,text=status,text_color='#ff8f9f' if status=='Ошибка' else '#73dcb1' if status=='Готово' else '#a99acb',anchor='w',font=(FONT,10)).pack(fill='x')
                     if status=='Ошибка' and path.parent.name=='input':
                         Button(card,text='Повторить',width=90,height=32,command=lambda p=path:self.app.retry_video(p)).pack(side='right',padx=10)
                     elif status=='Готово' or not bot.segments.is_segment(path):

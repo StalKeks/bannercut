@@ -4,7 +4,7 @@ import threading
 import urllib.request
 import webbrowser
 import customtkinter as ctk
-from ui import Button
+from ui import Button, FONT
 from version import VERSION
 
 

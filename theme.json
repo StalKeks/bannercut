@@ -346,7 +346,7 @@
   },
   "CTkFont": {
     "macOS": {
-      "family": "SF Display",
+      "family": "Helvetica Neue",
       "size": 13,
       "weight": "normal"
     },

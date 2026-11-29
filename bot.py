@@ -57,7 +57,7 @@ def command(video, banner, output, captions=None, options=None):
     prefix,source = canvas_filters(options)
     prefix += [f'[{source}]split[clean][caption_source]']
     source = 'caption_source'
-    if captions is not None:
+    if captions is not None and options.get('subtitles_enabled',True):
         escaped = str(captions).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
         prefix += [f"[caption_source]ass=filename='{escaped}'[captioned]"]
         source = 'captioned'
@@ -287,7 +287,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video))
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 output = result_path(video.name)
                 if not options.get('only_names') and state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
@@ -299,7 +299,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                 try:
                     with tempfile.TemporaryDirectory(dir=ROOT) as caption_dir:
                         captions = None
-                        if info(video)[1]:
+                        if options.get('subtitles_enabled',True) and info(video)[1]:
                             from captions import generate
                             captions = Path(caption_dir) / 'subtitles.ass'
                             print('Распознавание речи: ' + video.name, flush=True)

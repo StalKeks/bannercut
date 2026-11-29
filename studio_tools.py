@@ -7,12 +7,12 @@ import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
-from ui import Button, NumberSlider
+from ui import Button, NumberSlider, FONT
 import bot
 from platform_utils import open_path
 
 DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format='original',
-                font='Arial', font_size=68, subtitle_margin=290, highlight_color='#FFFF00', source_policy='delete', smart_cut=True, normalize_audio=True, completion_sound=True, completion_popup=True)
+                font='Arial', font_size=68, subtitle_margin=290, highlight_color='#FFFF00', source_policy='delete', smart_cut=True, normalize_audio=True, completion_sound=True, completion_popup=True, subtitles_enabled=True)
 
 
 def settings_window(app):
@@ -43,6 +43,7 @@ def settings_window(app):
     preset_bar=ctk.CTkFrame(body,fg_color='transparent')
     preset_bar.pack(fill='x',side='bottom')
     choices = {
+        'subtitles_enabled': {'Добавлять субтитры':True,'Без субтитров':False},
         'completion_sound': {'Включён':True,'Выключен':False},
         'completion_popup': {'Показывать':True,'Не показывать':False},
         'smart_cut': {'По паузам':True,'Строго по времени':False},
@@ -52,13 +53,13 @@ def settings_window(app):
         'source_policy': {'Сохранять':'keep','В архив':'archive','Удалять':'delete'},
         'font': {x:x for x in ('Arial','Segoe UI','Impact','Verdana')},
     }
-    labels = {'completion_sound':'Звук готовности', 'completion_popup':'Уведомление справа снизу', 'smart_cut':'Нарезка фраз', 'normalize_audio':'Громкость', 'banner_size':'Ширина баннера, % (10–100)', 'banner_time':'Вставка на % ролика (1–99)',
+    labels = {'subtitles_enabled':'Субтитры в готовом видео', 'completion_sound':'Звук готовности', 'completion_popup':'Уведомление справа снизу', 'smart_cut':'Нарезка фраз', 'normalize_audio':'Громкость', 'banner_size':'Ширина баннера, % (10–100)', 'banner_time':'Вставка на % ролика (1–99)',
               'banner_position':'Положение баннера','format':'Формат видео','font':'Шрифт субтитров',
               'font_size':'Размер шрифта (24–120)','subtitle_margin':'Отступ снизу (30–700)',
               'highlight_color':'Цвет текущего слова · HEX','source_policy':'Исходники после обработки'}
     ranges = {'banner_size':(10,100), 'banner_time':(1,99), 'font_size':(24,120), 'subtitle_margin':(30,700)}
     for key, label in labels.items():
-        category='Видео' if key in ('banner_size','banner_time','banner_position','format') else 'Субтитры' if key in ('font','font_size','subtitle_margin','highlight_color') else 'Поведение'
+        category='Видео' if key in ('banner_size','banner_time','banner_position','format') else 'Субтитры' if key in ('font','font_size','subtitle_margin','highlight_color','subtitles_enabled') else 'Поведение'
         parent=sections[category]
         ctk.CTkLabel(parent, text=label).pack(anchor='w', padx=10, pady=(12,4))
         if key in choices:
@@ -176,7 +177,7 @@ def preview(app):
                 result=subprocess.run(args,capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                 if result.returncode:raise ValueError(result.stderr)
                 subtitles=None
-                if bot.info(sample)[1]:
+                if options.get('subtitles_enabled',True) and bot.info(sample)[1]:
                     from captions import generate
                     subtitles=Path(d)/'subtitles.ass'
                     generate(sample,subtitles,colors['text_color'],colors['outline_color'],options)

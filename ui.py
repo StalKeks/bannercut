@@ -1,3 +1,5 @@
+import sys
+FONT = "Helvetica Neue" if sys.platform == "darwin" else "Roboto"
 import customtkinter as ctk
 
 
@@ -7,7 +9,7 @@ class Button(ctk.CTkButton):
             primary = kwargs.get('fg_color') in ('#4566d5', '#4566d5') or kwargs.get('text') == 'Применить'
             defaults = dict(fg_color='#4566d5' if primary else '#292b33',
                           hover_color='#5678e5' if primary else '#3c3e46',
-                          corner_radius=12, height=40, font=('Segoe UI', 12, 'bold'),
+                          corner_radius=12, height=40, font=(FONT, 12, 'bold'),
                           border_width=0, text_color='#ffffff' if primary else '#e2e4ec')
             for key,value in defaults.items():
                 kwargs.setdefault(key,value)

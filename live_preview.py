@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 from tkinter import filedialog
 import customtkinter as ctk
-from ui import Button, NumberSlider
+from ui import Button, NumberSlider, FONT
 from PIL import Image
 import bot
 import captions
@@ -23,16 +23,16 @@ class LivePreview:
         self.frame = ctk.CTkFrame(parent, fg_color='#12151b', corner_radius=14)
         self.frame.pack(fill='both', expand=True, padx=12 if compact else 20, pady=12 if compact else 20)
         top=ctk.CTkFrame(self.frame,fg_color='transparent');top.pack(fill='x',padx=12,pady=(10,6))
-        ctk.CTkLabel(top,text='Предпросмотр' if compact else 'Живой предпросмотр',font=('Segoe UI',15 if compact else 20,'bold')).pack(side='left')
-        Button(top,text='Выбрать видео',width=112,height=30,font=('Segoe UI',10),command=self.choose).pack(side='right')
+        ctk.CTkLabel(top,text='Предпросмотр' if compact else 'Живой предпросмотр',font=(FONT,15 if compact else 20,'bold')).pack(side='left')
+        Button(top,text='Выбрать видео',width=112,height=30,font=(FONT,10),command=self.choose).pack(side='right')
         self.ad = ctk.BooleanVar(value=compact)
-        self.selector=ctk.CTkSegmentedButton(self.frame, values=['Видео','С баннером'] if compact else ['Субтитры','Рекламная пауза'], command=lambda value:self.change_stage(value),height=28,font=('Segoe UI',10))
+        self.selector=ctk.CTkSegmentedButton(self.frame, values=['Видео','С баннером'] if compact else ['Субтитры','Рекламная пауза'], command=lambda value:self.change_stage(value),height=28,font=(FONT,10))
         self.selector.pack(fill='x',padx=12,pady=6)
         self.selector.set('С баннером' if compact else 'Субтитры')
         self.image = ctk.CTkLabel(self.frame,text='Добавь видео — здесь появится реальный кадр',width=180 if compact else 400,height=160 if compact else 400,wraplength=250)
         self.image.pack(fill='both',expand=True,padx=8,pady=6)
         self.image.bind('<Configure>',lambda event:self.fit_image())
-        self.status = ctk.CTkLabel(self.frame,text='',text_color='#8e95a4',wraplength=260 if compact else 380,font=('Segoe UI',10))
+        self.status = ctk.CTkLabel(self.frame,text='',text_color='#8e95a4',wraplength=260 if compact else 380,font=(FONT,10))
         self.status.pack(padx=10,pady=(0,10))
         self.frame.after(100,self.poll)
         self.request()
@@ -92,6 +92,7 @@ class LivePreview:
                                 if active is not None:
                                     first=(active//3)*3
                                     words=[(a-moment,b-moment,word) for a,b,word in all_words[first:first+3]]
+                        if not options.get('subtitles_enabled',True):words=[];notice='Реальный кадр · субтитры выключены'
                         if words:
                             captions.write_ass(words,d/'text.ass',colors['text_color'],colors['outline_color'],options)
                             escaped=str(d/'text.ass').replace('\\','/').replace(':',r'\:').replace("'",r"\'")
