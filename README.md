@@ -52,7 +52,7 @@
 
 ### Главное окно
 
-![Главное окно BannerCut](docs/screenshots/main-ac5e7750.png)
+![Главное окно BannerCut](docs/screenshots/main-b37a3bec.png)
 
 ### Настройки оформления
 

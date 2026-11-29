@@ -86,20 +86,20 @@ class App:
         self.spin=ctk.CTkEntry(length_row,textvariable=self.length,width=66,height=34,fg_color='#101613',border_color='#344537',border_width=1,corner_radius=8,justify='center',font=('Segoe UI',15,'bold'));self.spin.pack(side='right')
         ctk.CTkLabel(recipe,text='Реклама добавляется сверх выбранной длины',text_color='#6f8276',font=('Segoe UI',10)).pack(anchor='w',padx=18,pady=(0,14))
         look=ctk.CTkFrame(content,fg_color='#171c20',corner_radius=20);look.grid(row=0,column=1,sticky='nsew')
-        ctk.CTkLabel(look,text='Оформление',font=('Segoe UI',18,'bold'),text_color='#e6ece3').pack(anchor='w',padx=20,pady=(20,6))
-        ctk.CTkLabel(look,text='Текущие параметры экспорта',font=('Segoe UI',11),text_color='#82968a').pack(anchor='w',padx=20,pady=(0,20))
+        ctk.CTkLabel(look,text='Оформление',font=('Segoe UI',18,'bold'),text_color='#e6ece3').pack(anchor='w',padx=20,pady=(16,4))
+        ctk.CTkLabel(look,height=18,text='Текущие параметры экспорта',font=('Segoe UI',11),text_color='#82968a').pack(anchor='w',padx=20,pady=(0,12))
         details=ctk.CTkFrame(look,fg_color='transparent');details.pack(fill='both',expand=True,padx=20)
         self.style_values={}
         for key,title in [('format','Формат'),('banner','Баннер'),('position','Расположение'),('font','Шрифт')]:
-            row=ctk.CTkFrame(details,fg_color='transparent');row.pack(fill='x',pady=10)
-            ctk.CTkLabel(row,text=title,text_color='#819389',font=('Segoe UI',11)).pack(anchor='w')
-            value=ctk.CTkLabel(row,text='',text_color='#dce7d9',font=('Segoe UI',12,'bold'),anchor='w',wraplength=240,justify='left');value.pack(fill='x',pady=(3,0));self.style_values[key]=value
-        swatches=ctk.CTkFrame(look,fg_color='transparent');swatches.pack(fill='x',padx=20,pady=(12,14))
+            row=ctk.CTkFrame(details,fg_color='transparent');row.pack(fill='x',pady=5)
+            ctk.CTkLabel(row,text=title,text_color='#819389',font=('Segoe UI',11)).pack(side='left')
+            value=ctk.CTkLabel(row,text='',text_color='#dce7d9',font=('Segoe UI',12,'bold'),anchor='e',wraplength=170,justify='right');value.pack(side='right');self.style_values[key]=value
+        swatches=ctk.CTkFrame(look,fg_color='transparent');swatches.pack(fill='x',padx=20,pady=(8,8))
         self.color_buttons=[]
         ctk.CTkLabel(swatches,text='Цвета субтитров',font=('Segoe UI',11),text_color='#82968a').pack(side='left')
         for key,label in [('text_color','Aa'),('outline_color','◯')]:
             button=Button(swatches,text=label,width=36,height=28,command=lambda k=key:self.choose_color(k));button.pack(side='right',padx=(6,0));self.color_buttons.append((key,button))
-        Button(look,text='Изменить настройки  →',height=38,fg_color='#263229',hover_color='#36483a',text_color='#c0d1c0',command=lambda:studio_tools.settings_window(self)).pack(fill='x',padx=20,pady=(0,20))
+        Button(look,text='Изменить настройки  →',height=38,fg_color='#263229',hover_color='#36483a',text_color='#c0d1c0',command=lambda:studio_tools.settings_window(self)).pack(side='bottom',fill='x',padx=20,pady=(0,16))
         self.draw_preview()
         bottom=ctk.CTkFrame(shell,fg_color='transparent');bottom.grid(row=3,column=0,sticky='ew',pady=(20,0));bottom.grid_columnconfigure(0,weight=1)
         self.stage_label=ctk.CTkLabel(bottom,text='Готов к следующему ролику',text_color='#9bad9f',font=('Segoe UI',11),anchor='w');self.stage_label.grid(row=0,column=0,sticky='ew',padx=(0,20))
