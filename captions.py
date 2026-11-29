@@ -5,7 +5,7 @@ import threading
 import tempfile
 import subprocess
 import segments
-from platform_utils import ROOT
+from platform_utils import ROOT, BASE_ROOT
 
 _model = None
 _model_lock = threading.Lock()
@@ -79,7 +79,7 @@ def transcribe_words(video, stop=None):
         if _model is None:
             from faster_whisper import WhisperModel
             print('Загрузка модели субтитров...',flush=True)
-            _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(ROOT/'models'))
+            _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(BASE_ROOT/'models'))
         with tempfile.TemporaryDirectory() as directory:
             audio=str(video)
             if segments.is_segment(video):

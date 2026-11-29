@@ -32,6 +32,12 @@ class LivePreview:
         self.image = ctk.CTkLabel(self.frame,text='Добавь видео — здесь появится реальный кадр',width=180 if compact else 400,height=160 if compact else 400,wraplength=250)
         self.image.pack(fill='both',expand=True,padx=8,pady=6)
         self.image.bind('<Configure>',lambda event:self.fit_image())
+        self.image.bind('<Button-1>',self.drag_start)
+        self.image.bind('<B1-Motion>',self.drag_move)
+        self.image.bind('<ButtonRelease-1>',self.drag_end)
+        self.banner_aspect=3.0
+        self.drag=None
+        self.has_banner=False
         self.status = ctk.CTkLabel(self.frame,text='',text_color='#8e95a4',wraplength=260 if compact else 380,font=(FONT,10))
         self.status.pack(padx=10,pady=(0,10))
         self.frame.after(100,self.poll)
@@ -69,6 +75,7 @@ class LivePreview:
                     d=Path(directory);f=bot.imageio_ffmpeg.get_ffmpeg_exe()
                     from io import BytesIO
                     banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
+                    self.has_banner=len(banners)==1
                     notice=''
                     if ad and len(banners)!=1:notice='Добавь один баннер, чтобы увидеть его в кадре'
                     duration=bot.info(source)[0]
@@ -78,8 +85,16 @@ class LivePreview:
                     if ad and len(banners)==1:
                         args+=['-i',str(banners[0])]
                         filters+=[f'[1:v][{canvas}]scale2ref=w=iw*{float(options.get("banner_size",60))/100}:h=ow/mdar[small][bg]']
+                        x=f'(W-w)*{float(options["banner_x"])}' if 'banner_x' in options else '(W-w)/2'
                         y={'top':'H*0.08','bottom':'H-h-H*0.08'}.get(options.get('banner_position'),'(H-h)/2')
-                        filters+=[f'[bg][small]overlay=(W-w)/2:{y}[styled]']
+                        if 'banner_y' in options:y=f'(H-h)*{float(options["banner_y"])}'
+                        filters+=[f'[bg][small]overlay={x}:{y}[styled]']
+                        try:
+                            if banners[0].suffix.lower() in bot.IMAGE:
+                                with Image.open(banners[0]) as banner_image:self.banner_aspect=banner_image.width/banner_image.height
+                            else:
+                                reader=bot.imageio_ffmpeg.read_frames(str(banners[0]));metadata=next(reader);reader.close();self.banner_aspect=metadata['size'][0]/metadata['size'][1]
+                        except (OSError,ValueError):pass
                     else:
                         words=[(0,1,'ТВОИ'),(1,2,'НОВЫЕ'),(2,3,'СУБТИТРЫ')]
                         if self.compact:
@@ -109,10 +124,55 @@ class LivePreview:
             except Exception as error:self.queue.put((version,None,str(error),''))
         threading.Thread(target=work,daemon=True).start()
 
+    def banner_box(self):
+        if not hasattr(self,'photo'):return None
+        width,height=self.photo.cget('size');left=(self.image.winfo_width()-width)/2;top=(self.image.winfo_height()-height)/2
+        options=self.app.options;bw=width*float(options.get('banner_size',60))/100;bh=bw/self.banner_aspect
+        x=left+(width-bw)*float(options.get('banner_x',.5))
+        y=top+(height-bh)*float(options.get('banner_y',.5))
+        if 'banner_y' not in options:
+            y={'top':top+height*.08,'bottom':top+height-bh-height*.08}.get(options.get('banner_position'),y)
+        return x,y,bw,bh,left,top,width,height
+
+    def drag_start(self,event):
+        if not self.ad.get() or not self.has_banner or self.app.is_busy():return
+        box=self.banner_box()
+        if box is None:return
+        x,y,w,h,*_=box
+        if x-8<=event.x<=x+w+12 and y-8<=event.y<=y+h+12:
+            self.drag=('resize' if abs(event.x-x-w)<16 and abs(event.y-y-h)<16 else 'move',event.x,event.y,dict(self.app.options),box)
+
+    def drag_move(self,event):
+        if self.drag is None:return
+        mode,sx,sy,original,box=self.drag
+        x,y,w,h,left,top,width,height=box
+        options=self.app.options
+        if mode=='resize':
+            percent=max(10,min(100,(w+event.x-sx)/width*100));options['banner_size']=round(percent)
+        else:
+            options['banner_x']=max(0,min(1,(x+event.x-sx-left)/max(1,width-w)))
+            options['banner_y']=max(0,min(1,(y+event.y-sy-top)/max(1,height-h)))
+        options['banner_position']='custom'
+        self.request()
+        self.last_size=None;self.fit_image()
+
+    def drag_end(self,event):
+        if self.drag is None:return
+        self.drag_move(event);self.drag=None
+        try:self.app.save_settings()
+        except ValueError:pass
+        self.request()
+
     def fit_image(self):
         if not hasattr(self,'original_image'):return
         width=max(100,self.image.winfo_width()-12);height=max(100,self.image.winfo_height()-12)
         image=self.original_image.copy();image.thumbnail((width,height))
+        if self.ad.get() and self.has_banner:
+            from PIL import ImageDraw
+            bw=image.width*float(self.app.options.get('banner_size',60))/100;bh=bw/self.banner_aspect
+            x=(image.width-bw)*float(self.app.options.get('banner_x',.5));y=(image.height-bh)*float(self.app.options.get('banner_y',.5))
+            if 'banner_y' not in self.app.options:y={'top':image.height*.08,'bottom':image.height-bh-image.height*.08}.get(self.app.options.get('banner_position'),y)
+            draw=ImageDraw.Draw(image);draw.rectangle((x,y,x+bw,y+bh),outline='#91aaff',width=1);draw.rectangle((x+bw-5,y+bh-5,x+bw+4,y+bh+4),fill='white')
         if getattr(self,'last_size',None)==image.size:return
         self.last_size=image.size
         self.photo=ctk.CTkImage(image,size=image.size)
@@ -126,5 +186,5 @@ class LivePreview:
             self.original_image=image
             self.last_size=None
             self.fit_image()
-            self.status.configure(text=notice or ('Реальный кадр с баннером' if self.compact else 'Настройки применены к кадру'))
+            self.status.configure(text=notice or ('Перетащи баннер · размер — за белый угол' if self.compact else 'Настройки применены к кадру'))
         self.frame.after(100,self.poll)

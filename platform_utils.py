@@ -8,6 +8,13 @@ if getattr(sys, 'frozen', False):
     ROOT = Path.home() / 'BannerCut'
 else:
     ROOT = RESOURCE
+BASE_ROOT=ROOT
+import json
+selection=BASE_ROOT/'.active_project.json'
+try:
+    chosen=Path(json.loads(selection.read_text(encoding='utf-8'))['path']).resolve()
+    if chosen.is_relative_to((BASE_ROOT/'projects').resolve()) and (chosen/'project.json').is_file():ROOT=chosen
+except (OSError,ValueError,KeyError):pass
 ROOT.mkdir(parents=True, exist_ok=True)
 
 

@@ -10,6 +10,8 @@ import traceback
 import bot
 from platform_utils import open_path
 import studio_tools
+import projects
+import preflight
 from queue_view import QueueView
 import subtitle_editor
 import updates
@@ -61,13 +63,13 @@ class App:
         ctk.CTkLabel(sidebar,text='РАБОЧЕЕ ПРОСТРАНСТВО',font=(FONT,8,'bold'),text_color='#7c7e86').grid(row=1,column=0,padx=20,sticky='w',pady=(0,10))
         for row,(title,action) in enumerate([('Студия',lambda:None),('Очередь',self.show_queue),('Оформление',lambda:studio_tools.settings_window(self)),('Результаты ↗',lambda:open_path(bot.ROOT/'output'))],2):
             Button(sidebar,text=title,anchor='w',width=144,height=42,fg_color='#2e3038' if row==2 else 'transparent',hover_color='#282a32',text_color='#c4cfff' if row==2 else '#b6b8c0',command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=3)
-        for row,(title,action) in enumerate([('Папки проекта',self.show_files),('Продолжить очередь',self.resume_queue),('Помощь',self.show_help),('Обновления',lambda:updates.check(self))],9):
+        for row,(title,action) in enumerate([('Проекты',lambda:projects.manager(self)),('Папки проекта',self.show_files),('Продолжить очередь',self.resume_queue),('Помощь',self.show_help),('Обновления',lambda:updates.check(self))],9):
             Button(sidebar,text=title,anchor='w',height=32,fg_color='transparent',hover_color='#282a32',text_color='#91939b',font=(FONT,11),command=action).grid(row=row,column=0,sticky='ew',padx=12,pady=2)
-        ctk.CTkLabel(sidebar,text='ЛОКАЛЬНО · БЕЗ ОБЛАКА',font=(FONT,8,'bold'),text_color='#676971').grid(row=13,column=0,padx=20,pady=(14,24),sticky='w')
+        ctk.CTkLabel(sidebar,text='ЛОКАЛЬНО · БЕЗ ОБЛАКА',font=(FONT,8,'bold'),text_color='#676971').grid(row=14,column=0,padx=20,pady=(14,24),sticky='w')
         shell=ctk.CTkFrame(root,fg_color='transparent');shell.grid(row=0,column=1,sticky='nsew',padx=30,pady=24)
         shell.grid_columnconfigure(0,weight=1);shell.grid_rowconfigure(2,weight=1)
         header=ctk.CTkFrame(shell,fg_color='transparent');header.grid(row=0,column=0,sticky='ew',pady=(0,22))
-        ctk.CTkLabel(header,text='СТУДИЯ  /  НОВЫЙ ЭКСПОРТ',text_color='#888a92',font=(FONT,10,'bold')).pack(side='left')
+        ctk.CTkLabel(header,text='СТУДИЯ  /  '+self.project_name(),text_color='#888a92',font=(FONT,10,'bold')).pack(side='left')
         self.status=ctk.CTkLabel(header,text='● Готов к работе',text_color='#bbbdc5',font=(FONT,10),fg_color='#1e2028',corner_radius=14,height=28,padx=12);self.status.pack(side='right')
         intro=ctk.CTkFrame(shell,fg_color='transparent');intro.grid(row=1,column=0,sticky='ew',pady=(0,24))
         ctk.CTkLabel(intro,text='Новый экспорт',font=(FONT,30,'bold'),text_color='#eceef6',justify='left').pack(anchor='w')
@@ -111,6 +113,10 @@ class App:
         except (AttributeError,tk.TclError):pass
         self.append('Студия готова. Добавьте видео и выберите сценарий.')
         root.after(150,self.poll);root.after(100,self.refresh_summary)
+
+    def project_name(self):
+        try:return json.loads((bot.ROOT/'project.json').read_text(encoding='utf-8'))['name'].upper()[:36]
+        except (OSError,ValueError,KeyError):return 'ОБЩАЯ СТУДИЯ'
 
     def refresh_summary(self):
         try:
@@ -322,7 +328,7 @@ class App:
     def flush(self):
         pass
 
-    def start(self):
+    def start(self,confirmed=False):
         if self.is_busy():
             return
         try:
@@ -336,6 +342,9 @@ class App:
         mode = self.mode_names[self.mode.get()]
         if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
+            return
+        if not confirmed:
+            preflight.show(self,lambda:self.start(confirmed=True))
             return
         self.save_settings()
         run_options=dict(self.options)

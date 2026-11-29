@@ -48,7 +48,7 @@ def settings_window(app):
         'completion_popup': {'Показывать':True,'Не показывать':False},
         'smart_cut': {'По паузам':True,'Строго по времени':False},
         'normalize_audio': {'Выравнивать до −16 LUFS':True,'Не менять громкость':False},
-        'banner_position': {'По центру':'center','Сверху':'top','Снизу':'bottom'},
+        'banner_position': {'По центру':'center','Сверху':'top','Снизу':'bottom','На кадре':'custom'},
         'format': {'Исходный':'original','9:16 · обрезка':'crop','9:16 · размытый фон':'blur'},
         'source_policy': {'Сохранять':'keep','В архив':'archive','Удалять':'delete'},
         'font': {x:x for x in ('Arial','Segoe UI','Impact','Verdana')},
@@ -83,6 +83,9 @@ def settings_window(app):
     def collect():
         import re
         values={key:choices[key][field.get()] if key in choices else field.get() for key,field in fields.items()}
+        values={**app.options,**values}
+        if values['banner_position']!='custom':
+            values.pop('banner_x',None);values.pop('banner_y',None)
         for key, lo, hi in [('banner_size',10,100),('banner_time',1,99),('font_size',24,120),('subtitle_margin',30,700)]:
             values[key]=int(values[key])
             if not lo<=values[key]<=hi: raise ValueError(labels[key])

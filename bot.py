@@ -61,6 +61,8 @@ def command(video, banner, output, captions=None, options=None):
         escaped = str(captions).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
         prefix += [f"[caption_source]ass=filename='{escaped}'[captioned]"]
         source = 'captioned'
+    overlay_x=f'(W-w)*{float(options["banner_x"])}' if 'banner_x' in options else '(W-w)/2'
+    overlay_y=f'(H-h)*{float(options["banner_y"])}' if 'banner_y' in options else {'top':'H*0.08','bottom':'H-h-H*0.08'}.get(options.get('banner_position'),'(H-h)/2')
     filters = prefix + [
         f'[{source}]split=2[first][last]',
         '[clean]null[still]',
@@ -70,7 +72,7 @@ def command(video, banner, output, captions=None, options=None):
         f'[last]trim=start={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v2]',
         '[1:v]setpts=PTS-STARTPTS[ad]',
         f'[ad][bg]scale2ref=w=iw*{float(options.get("banner_size", 60))/100}:h=ow/mdar[small][background]',
-        f'[background][small]overlay=(W-w)/2:{ {"top": "H*0.08", "bottom": "H-h-H*0.08"}.get(options.get("banner_position"), "(H-h)/2") }:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
+        f'[background][small]overlay={overlay_x}:{overlay_y}:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
     ]
     if has_audio:
         filters += [f'[0:a]{"loudnorm=I=-16:TP=-1.5:LRA=11," if options.get("normalize_audio", True) else ""}asplit[a0][a2]',

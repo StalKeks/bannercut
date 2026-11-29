@@ -27,3 +27,5 @@ BannerCut-*.dmg
 BannerCut-*.deb
 BannerCut-*.tar.gz
 previews/
+projects/
+.active_project.json
