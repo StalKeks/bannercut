@@ -10,5 +10,6 @@ args = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir
         '--collect-all', 'imageio_ffmpeg', '--collect-all', 'onnxruntime',
         '--copy-metadata', 'faster-whisper',
         '--add-data', 'theme.json:.', '--add-data', 'GUIDE.txt:.',
+        '--add-data', 'complete.wav:.', '--add-data', 'toast.ps1:.',
         '--add-data', 'LICENSE:.', 'gui.py']
 subprocess.run(args, cwd=root, check=True)

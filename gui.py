@@ -262,8 +262,6 @@ class App:
     def write(self, text):
         if text.strip():
             self.messages.put(text)
-            if text.startswith('Готово: '):
-                self.messages.put(('ready',text[len('Готово: '):].strip()))
             with (bot.ROOT / 'bot.log').open('a', encoding='utf-8') as log:
                 log.write(text.rstrip() + '\n')
 
@@ -304,6 +302,11 @@ class App:
         sys.stdout = sys.stderr = self
         try:
             bot.main(self.stop, seconds, *self.active_options)
+            queue_path=bot.ROOT/'queue.json'
+            if queue_path.exists() and not self.stop.is_set():
+                state=json.loads(queue_path.read_text(encoding='utf-8'))
+                if state.get('status')=='completed' and (state.get('completed') or state.get('mode')=='split'):
+                    self.messages.put(('ready','Очередь завершена. Все видео готовы.'))
         except Exception:
             self.write(traceback.format_exc())
         finally:
