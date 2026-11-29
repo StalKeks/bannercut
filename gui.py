@@ -259,6 +259,8 @@ class App:
                 if name == key:
                     self.update_color_buttons()
             self.draw_preview()
+            if getattr(self,'style_window',None) is not None and self.style_window.winfo_exists():
+                self.style_window.live_preview.request()
             window.destroy()
 
         actions = ctk.CTkFrame(panel, fg_color='transparent')

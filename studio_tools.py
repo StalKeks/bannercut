@@ -74,6 +74,11 @@ def settings_window(app):
         field.pack(fill='x', padx=10)
         fields[key]=field
 
+    color_row=ctk.CTkFrame(sections['Субтитры'],fg_color='transparent')
+    color_row.pack(fill='x',padx=10,pady=(16,8))
+    for key,label in [('text_color','Цвет текста'),('outline_color','Цвет обводки')]:
+        Button(color_row,text=label,height=34,command=lambda k=key:app.choose_color(k)).pack(side='left',fill='x',expand=True,padx=(0,6))
+
     def collect():
         import re
         values={key:choices[key][field.get()] if key in choices else field.get() for key,field in fields.items()}
