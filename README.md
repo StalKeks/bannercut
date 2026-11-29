@@ -66,7 +66,7 @@
 
 Если BannerCut оказался полезен, можно поддержать разработку добровольным переводом.
 
-**Сеть: TRON**
+**USDT · сеть TRON (TRC20)**
 
 ```text
 TSmiSC5LryAif9cKTB1AdUVBCUbybaYz9m
