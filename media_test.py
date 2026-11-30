@@ -49,6 +49,10 @@ with tempfile.TemporaryDirectory() as directory:
         image=Image.open(frame);assert image.size==(720,1280)
         assert image.getpixel((360,100))[2]>150
         assert max(image.getpixel((0,1200))[:3])<30
+        white=[(i%720,i//720+640) for i,c in enumerate(image.crop((0,640,720,1280)).convert('RGB').getdata()) if min(c)>230]
+        assert white
+        assert abs(sum(x for x,y in white)/len(white)-360)<2
+        assert abs(sum(y for x,y in white)/len(white)-960)<2
         source2=root/'input/short.mp4';source2.write_bytes(source.read_bytes());ranges.save(source2,1,2,8)
         bot.main(mode='banner',options={'subtitles_enabled':False,'encoder':'cpu'})
         assert source2.exists(),'Selected short source must survive delete policy'

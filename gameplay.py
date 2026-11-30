@@ -175,7 +175,7 @@ def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
     try:
         for i in range(frames):
             if stop is not None and stop.is_set():raise ValueError('Анимация отменена')
-            sim.step();process.stdin.write(sim.frame().tobytes())
+            process.stdin.write(sim.frame().tobytes());sim.step()
             if i%30==0:progress(i/frames)
         process.stdin.close();error=process.stderr.read();process.wait()
         if process.returncode:raise ValueError(error.decode('utf-8',errors='replace'))
