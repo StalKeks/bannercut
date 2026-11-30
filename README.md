@@ -172,3 +172,5 @@ TSmiSC5LryAif9cKTB1AdUVBCUbybaYz9m
 Референсы механик: [Rotating Ring](https://hypnosim.com/templates/rotating-ring), [Escape Mode](https://ballengine.app/help/simulation-modes/escape-mode), [Squeeze & Split](https://vidirexa.com/games/squeeze-split). Движок написан для BannerCut, чужие видео не скачиваются и не включены в приложение.
 
 [Видео: выход из колец и разделение прессом](docs/screenshots/escape-and-split.mp4)
+
+Анимации сохраняются в game-cache: 720×640, 60 кадров/с. Повторное использование сцены не требует генерации заново. Если выбранная часть длиннее сохранённой анимации, создаётся более длинная версия; готовый клип не зацикливается. Повреждённый кэш автоматически пересоздаётся. Кольца после выхода плавно смещаются, без мгновенного переноса шарика.

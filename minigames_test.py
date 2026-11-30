@@ -44,3 +44,34 @@ for v in range(30):
  if v==20:assert s.stats['broken']>=10
  if v==24:assert any(name=='key_collected' for _,name in s.events) or s.stats['rounds']>0
 print('PASS all 30 event-driven scenes: exits, replacements, real pinches, multipliers, deterministic physics and bounded populations')
+
+# Completing a ring never teleports surviving geometry or the escaping ball.
+s=Simulation(0,1729);ring=s.rings[0];survivors={r.uid:r.r for r in s.rings[1:]}
+b=s.balls[0];position=(b.x,b.y);s._escape(b,ring)
+assert (b.x,b.y)==position
+assert all(r.r==survivors[r.uid] for r in s.rings if r.uid in survivors)
+for _ in range(120):
+ old={r.uid:r.r for r in s.rings};s.step(1/60)
+ assert all(abs(r.r-old[r.uid])<old[r.uid]*.011 for r in s.rings if r.uid in old)
+assert s.frame(scale=2).size==(720,640)
+
+# Repeated exports reuse the master; corrupted or too-short masters are replaced.
+import tempfile,threading
+from pathlib import Path
+from unittest.mock import patch
+import gameplay
+with tempfile.TemporaryDirectory() as directory,patch.object(gameplay,'BASE_ROOT',Path(directory)):
+ calls=[]
+ def render(path,length,*args):calls.append(length);path.write_bytes(b'complete-master'+bytes([len(calls)]))
+ with patch.object(gameplay,'_render',side_effect=render):
+  first=Path(directory)/'a.mp4';second=Path(directory)/'b.mp4'
+  gameplay.generate(first,3,0,1729);gameplay.generate(second,2,0,1729)
+  assert calls==[5] and first.read_bytes()==second.read_bytes()
+  master=next((Path(directory)/'game-cache').rglob('0-1729.mp4'));master.write_bytes(b'corrupted')
+  gameplay.generate(second,3,0,1729);assert calls==[5,5]
+  gameplay.generate(second,6,0,1729);assert calls==[5,5,10]
+ stop=threading.Event();stop.set()
+ try:gameplay.generate(second,6,0,1729,stop)
+ except ValueError:pass
+ else:raise AssertionError('Cancelled cache copy must not succeed')
+print('PASS smooth ring transitions, native 720x640 drawing, reusable masters, cache integrity and cancellation')

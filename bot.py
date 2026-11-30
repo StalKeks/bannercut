@@ -60,7 +60,7 @@ def canvas_filters(options):
     fmt = options.get('format', 'original')
     if options.get('gameplay',False):
         prefix=['[0:v]scale=720:640:force_original_aspect_ratio=decrease,pad=720:640:(ow-iw)/2:(oh-ih)/2,setsar=1[top]',
-                f'[{options.get("_game_input",2)}:v]scale=720:640,setsar=1[game]' , '[top][game]vstack=inputs=2[formatted]']
+                f'[{options.get("_game_input",2)}:v]scale=720:640,setsar=1[game]' , '[top][game]vstack=inputs=2:shortest=1[formatted]']
         return prefix,'formatted'
     if fmt == 'crop':
         prefix += ['[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1[formatted]']
@@ -79,6 +79,7 @@ def command(video, banner, output, captions=None, options=None):
     duration, has_audio = info(video)
     ad_duration, ad_audio = info(banner,False) if banner.suffix.lower() in VIDEO else (5, False)
     mid = max(0.05, min(duration - 0.05, duration * float(options.get('banner_time', 50)) / 100))
+    fps=60 if options.get('gameplay') else 30
     prefix,source = canvas_filters(options)
     prefix += [f'[{source}]split[clean][caption_source]']
     source = 'caption_source'
@@ -92,10 +93,10 @@ def command(video, banner, output, captions=None, options=None):
     filters = prefix + [
         f'[{source}]split=2[first][last]',
         '[clean]null[still]',
-        f'[first]trim=end={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v0]',
+        f'[first]trim=end={mid},setpts=PTS-STARTPTS,fps={fps},setsar=1[v0]',
         f'[still]trim=start={mid},setpts=PTS-STARTPTS,trim=end_frame=1,'
-        f'tpad=stop_mode=clone:stop_duration={ad_duration},trim=duration={ad_duration},fps=30,setsar=1[bg]',
-        f'[last]trim=start={mid},setpts=PTS-STARTPTS,fps=30,setsar=1[v2]',
+        f'tpad=stop_mode=clone:stop_duration={ad_duration},trim=duration={ad_duration},fps={fps},setsar=1[bg]',
+        f'[last]trim=start={mid}:end={duration},setpts=PTS-STARTPTS,fps={fps},setsar=1[v2]',
         '[1:v]setpts=PTS-STARTPTS[ad]',
         f'[ad][bg]scale2ref=w=iw*{float(options.get("banner_size", 60))/100}:h=ow/mdar[small][background]',
         f'[background][small]overlay={overlay_x}:{overlay_y}:eof_action=repeat,trim=duration={ad_duration},setsar=1[v1]',
@@ -115,7 +116,7 @@ def command(video, banner, output, captions=None, options=None):
             '-nostdin', '-y', *segments.input_args(video), *loop, '-i', str(banner),
             *(['-i',str(options['_game_path'])] if options.get('gameplay') else []),
             '-filter_complex', ';'.join(filters), '-map', '[out]', '-map', '[audio]',
-            *encoding.arguments(options), '-pix_fmt', 'yuv420p',
+            *encoding.arguments(options), '-pix_fmt', 'yuv420p', '-r',str(fps),'-fps_mode','cfr',
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
 
 
@@ -372,7 +373,7 @@ def _main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_
                 from captions import edit_signature
                 try:
                     stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges'+('-event-games-v3' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges'+('-smooth-cached-games-v4' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
                     expected=info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5)
                 except (OSError,ValueError,KeyError,TypeError) as error:
                     queue['errors'].append(video.name+': '+str(error));quality.save_queue(ROOT,queue);print(error,flush=True);continue

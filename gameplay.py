@@ -5,11 +5,12 @@ import json
 import math
 import random
 import subprocess
+import shutil
 import threading
 from pathlib import Path
 from PIL import Image
 import imageio_ffmpeg
-from platform_utils import processing_lock
+from platform_utils import processing_lock, BASE_ROOT
 
 _lock=threading.Lock()
 
@@ -33,19 +34,53 @@ def _choice(root,identity,commit):
             initialized=True
             state['deck']=list(range(30));random.SystemRandom().shuffle(state['deck'])
             if state.get('last')==state['deck'][-1]:state['deck'][0],state['deck'][-1]=state['deck'][-1],state['deck'][0]
-        variant=state['deck'][-1];answer=[variant,int(key[:8],16)]
+        variant=state['deck'][-1];answer=[variant,1729+variant*7919]
         if commit:
             state['deck'].pop();state['last']=variant;state['assignments'][key]=answer
         if commit or initialized:
             temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps(state),encoding='utf-8');temporary.replace(path)
         return answer
-    return state['assignments'][key]
+    variant=state['assignments'][key][0]
+    return [variant,1729+variant*7919]
 
+
+CACHE_VERSION='smooth-60fps-v4'
+_cache_lock=threading.Lock()
+
+def _digest(path):
+    with path.open('rb') as file:return hashlib.file_digest(file,'sha256').hexdigest()
 
 def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
+    if not math.isfinite(duration) or duration<=0:raise ValueError('Некорректная длительность анимации')
+    while not _cache_lock.acquire(timeout=.1):
+        if stop is not None and stop.is_set():raise ValueError('Анимация отменена')
+    try:
+        root=BASE_ROOT/'game-cache'/CACHE_VERSION;root.mkdir(parents=True,exist_ok=True)
+        master=root/f'{variant}-{seed}.mp4';metadata=master.with_suffix('.json')
+        with processing_lock(root,f'{variant}-{seed}.lock'):
+            valid=False
+            try:
+                data=json.loads(metadata.read_text(encoding='utf-8'))
+                valid=(data['duration']>=duration and data['size']==master.stat().st_size and data['sha256']==_digest(master))
+            except (OSError,ValueError,KeyError,TypeError):pass
+            if not valid:
+                temporary=master.with_name(master.stem+'.partial.mp4')
+                length=math.ceil(duration/5)*5
+                try:
+                    _render(temporary,length,variant,seed,stop,progress)
+                    temporary.replace(master)
+                    data={'duration':length,'size':master.stat().st_size,'sha256':_digest(master)}
+                    pending=metadata.with_suffix('.tmp');pending.write_text(json.dumps(data),encoding='utf-8');pending.replace(metadata)
+                finally:temporary.unlink(missing_ok=True)
+            if stop is not None and stop.is_set():raise ValueError('Анимация отменена')
+            shutil.copyfile(master,path);progress(1.)
+    finally:_cache_lock.release()
+
+
+def _render(path,duration,variant,seed,stop=None,progress=lambda value:None):
     sim=Simulation(variant,seed)
-    args=[imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','360x320','-r','30','-i','-','-an','-c:v','libx264','-preset','ultrafast','-crf','22','-pix_fmt','yuv420p',str(path)]
-    frames=max(1,math.ceil(duration*30))
+    args=[imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','720x640','-r','60','-i','-','-an','-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p',str(path)]
+    frames=max(1,math.ceil(duration*60))
     process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     done=threading.Event()
     def cancel():
@@ -61,8 +96,8 @@ def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
     try:
         for i in range(frames):
             if stop is not None and stop.is_set():raise ValueError('Анимация отменена')
-            process.stdin.write(sim.frame().tobytes());sim.step()
-            if i%30==0:progress(i/frames)
+            process.stdin.write(sim.frame(scale=2).tobytes());sim.step(1/60)
+            if i%60==0:progress(i/frames)
         process.stdin.close();error=process.stderr.read();process.wait()
         if process.returncode:raise ValueError(error.decode('utf-8',errors='replace'))
     finally:
@@ -81,7 +116,7 @@ class GameCatalog:
         import customtkinter as ctk
         from ui import Button,FONT
         self.ctk=ctk;self.clock=time.monotonic;self.closed=False;self.timer=None
-        self.playing=True;self.variant=0;self.seeds=[random.SystemRandom().randrange(2**31) for _ in NAMES]
+        self.playing=True;self.variant=0;self.seeds=[1729+i*7919 for i in range(30)]
         self.last=self.clock();self.accumulator=0
         self.window=ctk.CTkToplevel(app.root);self.window.title('Анимации · BannerCut');self.window.geometry('1100x780');self.window.minsize(880,620);self.window.configure(fg_color='#0e1014');self.window.transient(app.root)
         self.window.grid_columnconfigure(1,weight=1);self.window.grid_rowconfigure(1,weight=1)
@@ -129,7 +164,7 @@ class GameCatalog:
 
     def draw(self):
         if self.closed or not hasattr(self,'simulation'):return
-        image=self.simulation.frame();width=max(100,self.view.winfo_width()-12);height=max(100,self.view.winfo_height()-12)
+        image=self.simulation.frame(scale=2);width=max(100,self.view.winfo_width()-12);height=max(100,self.view.winfo_height()-12)
         scale=min(width/image.width,height/image.height)
         size=(max(1,round(image.width*scale)),max(1,round(image.height*scale)))
         self.photo=self.ctk.CTkImage(image,size=size);self.view.configure(image=self.photo)
@@ -140,10 +175,10 @@ class GameCatalog:
         if self.playing:
             self.accumulator+=min(.15,now-self.last)
             moved=False
-            while self.accumulator>=1/30:
-                self.simulation.step();self.accumulator-=1/30;moved=True
+            while self.accumulator>=1/60:
+                self.simulation.step(1/60);self.accumulator-=1/60;moved=True
             if moved:self.draw()
-        self.last=now;self.timer=self.window.after(33,self.tick)
+        self.last=now;self.timer=self.window.after(16,self.tick)
 
     def close(self):
         if self.closed:return

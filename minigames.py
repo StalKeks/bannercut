@@ -55,6 +55,15 @@ class Ball:
 class Ring:
  uid:int;r:float;angle:float;gap:float;omega:float;thickness:float=3.
 
+class _Painter:
+ def __init__(self,image,scale):self.draw=ImageDraw.Draw(image);self.scale=scale
+ def __getattr__(self,name):
+  def draw(coords,*args,**kwargs):
+   for key in ('width','radius'):
+    if key in kwargs:kwargs[key]=max(1,round(kwargs[key]*self.scale))
+   return getattr(self.draw,name)(tuple(n*self.scale for n in coords),*args,**kwargs)
+  return draw
+
 class Simulation:
  MAX_BALLS=96
  def __init__(self,variant,seed):
@@ -145,13 +154,8 @@ class Simulation:
   if v<5 or v==29:
    if ring not in self.rings:return
    self.rings.remove(ring);self.stats['broken']+=1
-   factor=1.
    last=max((r.r for r in self.rings),default=90)
    self._new_ring(last+25,len(self.rings))
-   factor=117/max(r.r for r in self.rings)
-   for r in self.rings:r.r*=factor
-   for ball in self.balls:
-    ball.x=160+(ball.x-160)*factor;ball.y=160+(ball.y-160)*factor;ball.trail=[]
    if v==29:self._split(b,2+self.stats['escapes']%2)
    if self.stats['escapes']%4==0:self.level+=1
   elif v in (10,11):
@@ -208,7 +212,8 @@ class Simulation:
   if gap:
    if d-b.r>ring.r+ring.thickness/2 and old-b.r<=ring.r+ring.thickness/2+6:self._escape(b,ring)
    return
-  if old<=ring.r and d+b.r>=ring.r-ring.thickness/2:
+  inside=old<=ring.r or ((self.variant<5 or self.variant==29) and b.passed_ring!=ring.uid)
+  if inside and d+b.r>=ring.r-ring.thickness/2:
    b.x=160+nx*max(1,ring.r-b.r-ring.thickness/2);b.y=160+ny*max(1,ring.r-b.r-ring.thickness/2)
    self._reflect(b,-nx,-ny);self._wall_event(b,nx,ny)
    if self.variant in (21,22) and self.time-b.blade_time>.08:
@@ -310,6 +315,13 @@ class Simulation:
     for b in self.balls:b.x+=b.vx*h;b.y+=b.vy*h
     if self.time>=self.finished_until:self.level+=1;self._reset()
     continue
+   if (self.variant<5 or self.variant==29) and self.rings and max(r.r for r in self.rings)>117:
+    factor=max(117/max(r.r for r in self.rings),math.exp(-.6*h))
+    for ring in self.rings:ring.r*=factor
+    for ball in self.balls:
+     ball.x=160+(ball.x-160)*factor;ball.y=160+(ball.y-160)*factor
+     ball.vx*=factor;ball.vy*=factor
+     ball.trail=[(160+(x-160)*factor,160+(y-160)*factor) for x,y in ball.trail]
    if self.variant==4 and min(r.r for r in self.rings)>28:
     factor=max(28/min(r.r for r in self.rings),math.exp(-.035*h))
     for ring in self.rings:ring.r*=factor
@@ -370,8 +382,9 @@ class Simulation:
     result.append((160+ring.r*math.cos(a),160+ring.r*math.sin(a),160+ring.r*math.cos(c),160+ring.r*math.sin(c),ring.uid))
   result.extend((x,y,a,c,None) for x,y,a,c,*_ in self._bars())
   return result
- def frame(self):
-  image=Image.new('RGB',(360,320),'#04060a');d=ImageDraw.Draw(image)
+ def frame(self,scale=1):
+  image=Image.new('RGB',(360*scale,320*scale),'#04060a');d=_Painter(image,scale)
+  font=self.font if scale==1 else ImageFont.load_default(size=11*scale)
   age=self.time-self.epoch;v=self.variant
   if v==20:
    d.line((45,284,45,27,315,27,315,284),fill='#344257',width=2)
@@ -389,7 +402,7 @@ class Simulation:
      for j in range(3):d.arc(box,start=math.degrees(angle)+120*j+1,end=math.degrees(angle)+120*(j+1)-1,fill=self._color(j),width=5)
     else:d.arc(box,start=math.degrees(angle+width/2),end=math.degrees(angle+TAU-width/2),fill=color,width=3)
     if v==29:
-     a=angle+width/2;d.text((180+ring.r*math.cos(a)-6,160+ring.r*math.sin(a)-5),'x'+str(2+(self.stats['escapes']+index)%2),font=self.font,fill=color)
+     a=angle+width/2;d.text((180+ring.r*math.cos(a)-6,160+ring.r*math.sin(a)-5),'x'+str(2+(self.stats['escapes']+index)%2),font=font,fill=color)
    for x,y,a,c,j,omega,pivot in self._bars():d.line((x+20,y,a+20,c),fill=self._color(j+2),width=5)
    for x,y,r in self.fixed:d.ellipse((x+20-r,y-r,x+20+r,y+r),fill='#52657e',outline=self._color())
    for x,y,a,c in self.strings:d.line((x+20,y,a+20,c),fill=self._color(3),width=1)
@@ -403,12 +416,12 @@ class Simulation:
     d.ellipse((x+20-r,y-r,x+20+r,y+r),fill=c)
    d.ellipse((b.x+20-b.r,b.y-b.r,b.x+20+b.r,b.y+b.r),fill=color)
   for x,y,vx,vy,life,color in self.particles:d.ellipse((x+19,y-1,x+21,y+1),fill=color)
-  image=ImageChops.add(image,image.filter(ImageFilter.GaussianBlur(2)))
-  d=ImageDraw.Draw(image)
+  image=ImageChops.add(image,image.filter(ImageFilter.GaussianBlur(2*scale)))
+  d=_Painter(image,scale)
   if v in (5,6,7,8,9,10,11,27,29):status=f'BALLS {len(self.balls):02}   SPLITS {self.stats["splits"]:02}   OUT {self.stats["escapes"]:02}'
   elif v==24:status=f'KEYS {self.stats["keys"]}/3   OUT {self.stats["escapes"]:02}'
   elif v in (20,21,22):status=f'BROKEN {self.stats["broken"]:02}   OUT {self.stats["escapes"]:02}'
   else:status=f'OUT {self.stats["escapes"]:02}   LEVEL {self.level:02}   HITS {self.stats["collisions"]:02}'
-  d.text((14,7),status,font=self.font,fill='#b9c9df')
-  if self.finished_until:d.text((135,299),'NEXT ROUND',font=self.font,fill='#d1dff8')
+  d.text((14,7),status,font=font,fill='#b9c9df')
+  if self.finished_until:d.text((135,299),'NEXT ROUND',font=font,fill='#d1dff8')
   return image

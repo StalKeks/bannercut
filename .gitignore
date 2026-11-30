@@ -33,3 +33,5 @@ ranges.json
 game_rotation.json
 .processing.lock
 .rotation.lock
+
+game-cache/

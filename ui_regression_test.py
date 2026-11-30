@@ -23,7 +23,7 @@ def run(root):
             if until():return
             time.sleep(.015)
         raise AssertionError('GUI operation did not complete')
-    with tempfile.TemporaryDirectory() as directory,patch.object(bot,'ROOT',Path(directory)),patch.object(ranges,'ROOT',Path(directory)),patch.dict(os.environ,{'SDL_AUDIODRIVER':'dummy'}):
+    with tempfile.TemporaryDirectory() as directory,patch.object(bot,'ROOT',Path(directory)),patch.object(ranges,'ROOT',Path(directory)),patch.object(gameplay,'BASE_ROOT',Path(directory)),patch.dict(os.environ,{'SDL_AUDIODRIVER':'dummy'}):
         folder=Path(directory);(folder/'banner').mkdir()
         source=folder/'source.mp4';Image.new('RGB',(90,30),'red').save(folder/'banner/ad.png')
         subprocess.run([bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-f','lavfi','-i','testsrc2=s=160x240:d=3','-f','lavfi','-i','sine=duration=3',str(source)],check=True)

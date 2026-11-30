@@ -43,6 +43,8 @@ with tempfile.TemporaryDirectory() as directory:
         output=next((root/'output').glob('*.mp4'))
         assert source.exists(),'Partial export must never delete the full original'
         assert abs(bot.info(output)[0]-6)<.1
+        probe=subprocess.run([f,'-i',str(output)],capture_output=True,encoding='utf-8',errors='replace')
+        assert '60 fps' in probe.stderr,probe.stderr
         assert json.loads((root/'queue.json').read_text(encoding='utf-8'))['status']=='completed'
         frame=root/'out.png'
         subprocess.run([f,'-v','error','-y','-i',str(output),'-frames:v','1',str(frame)],check=True)
