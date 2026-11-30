@@ -5,7 +5,6 @@ import tempfile
 import re
 import subprocess
 import time
-import shutil
 import quality
 import segments
 import ranges
@@ -18,6 +17,20 @@ import imageio_ffmpeg
 from platform_utils import ROOT, RESOURCE
 VIDEO = {'.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'}
 IMAGE = {'.png', '.jpg', '.jpeg', '.webp'}
+
+
+def validate_options(options):
+    if not isinstance(options,dict):raise ValueError('Некорректные настройки')
+    for key,allowed in {'source_policy':('keep','archive','delete'),'encoder':('auto','cpu'),'format':('original','crop','blur'),'banner_position':('top','center','bottom','custom')}.items():
+        if key in options and options[key] not in allowed:raise ValueError('Некорректная настройка: '+key)
+    for key,low,high in [('banner_size',10,100),('banner_time',1,99),('font_size',24,120),('subtitle_margin',30,700),('banner_x',0,1),('banner_y',0,1)]:
+        if key in options and (isinstance(options[key],bool) or not isinstance(options[key],(int,float)) or not math.isfinite(options[key]) or not low<=options[key]<=high):raise ValueError('Некорректная настройка: '+key)
+    if 'highlight_color' in options:
+        from captions import ass_color
+        ass_color(options['highlight_color'])
+    if 'font' in options and (not isinstance(options['font'],str) or not options['font'].strip() or any(c in options['font'] for c in ',\n\r')):raise ValueError('Некорректный шрифт')
+    for key in ('gameplay','subtitles_enabled','smart_cut','normalize_audio','completion_sound','completion_popup'):
+        if key in options and not isinstance(options[key],bool):raise ValueError('Некорректная настройка: '+key)
 
 
 def result_path(name):
@@ -37,7 +50,8 @@ def info(path, apply_range=True):
     h, m, sec = map(float, match.groups())
     duration=h * 3600 + m * 60 + sec
     selection=ranges.get(path) if apply_range else None
-    return (selection['end']-selection['start'] if selection else duration), 'Audio:' in r.stderr
+    if selection and selection['end']>duration+.05:raise ValueError('Выбранный отрезок выходит за границы видео')
+    return (selection['end']-selection['start'] if selection else duration), bool(re.search(r'^\s*Stream #\d+:\d+.*:\s*Audio:',r.stderr,re.MULTILINE))
 
 
 def canvas_filters(options):
@@ -54,6 +68,9 @@ def canvas_filters(options):
     elif fmt == 'blur':
         prefix += ['[0:v]split[back][front]', '[back]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=20:2[blurred]', '[front]scale=720:1280:force_original_aspect_ratio=decrease[fit]', '[blurred][fit]overlay=(W-w)/2:(H-h)/2,setsar=1[formatted]']
         source = 'formatted'
+    else:
+        prefix += ['[0:v]scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1[formatted]']
+        source = 'formatted'
     return prefix,source
 
 
@@ -66,7 +83,8 @@ def command(video, banner, output, captions=None, options=None):
     prefix += [f'[{source}]split[clean][caption_source]']
     source = 'caption_source'
     if captions is not None and options.get('subtitles_enabled',True):
-        escaped = str(captions).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
+        from captions import filter_path
+        escaped = filter_path(captions)
         prefix += [f"[caption_source]ass=filename='{escaped}'[captioned]"]
         source = 'captioned'
     overlay_x=f'(W-w)*{float(options["banner_x"])}' if 'banner_x' in options else '(W-w)/2'
@@ -101,16 +119,19 @@ def command(video, banner, output, captions=None, options=None):
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
 
 
-def render(args, duration, on_progress, stop=None):
+def render(args, duration, on_progress, stop=None, stall_timeout=120):
+    if not math.isfinite(duration) or duration<=0:raise ValueError('Некорректная длительность рендера')
     args = args[:1] + ['-progress', 'pipe:1', '-nostats'] + args[1:]
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=errors,
                                    text=True, encoding='utf-8', errors='replace',
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         done=threading.Event()
+        activity=[time.monotonic()];stalled=[False];last_time=-1
         def cancel():
             while not done.wait(.1):
-                if stop is not None and stop.is_set():
+                stalled[0]=time.monotonic()-activity[0]>stall_timeout
+                if stalled[0] or stop is not None and stop.is_set():
                     try:
                         process.terminate()
                         try:process.wait(timeout=3)
@@ -119,15 +140,25 @@ def render(args, duration, on_progress, stop=None):
                     return
         watcher=threading.Thread(target=cancel,daemon=True)
         watcher.start()
-        for line in process.stdout:
-            if line.startswith('out_time_us='):
-                try: on_progress(min(1, int(line.split('=')[1]) / 1000000 / duration))
-                except ValueError: pass
-        process.wait()
-        done.set()
-        watcher.join(timeout=4)
+        try:
+            for line in process.stdout:
+                if line.startswith('out_time_us='):
+                    try:elapsed=int(line.split('=')[1])
+                    except ValueError:continue
+                    if elapsed>last_time:activity[0]=time.monotonic();last_time=elapsed
+                    on_progress(max(0,min(1,elapsed/1000000/duration)))
+            process.wait()
+        finally:
+            done.set()
+            if process.poll() is None:
+                process.terminate()
+                try:process.wait(timeout=3)
+                except subprocess.TimeoutExpired:process.kill();process.wait()
+            process.stdout.close();watcher.join(timeout=4)
         errors.seek(0)
-        return subprocess.CompletedProcess(args, process.returncode, stderr=errors.read().decode('utf-8', errors='replace'))
+        error=errors.read().decode('utf-8', errors='replace')
+        if stalled[0]:error+=f'\nКодировщик не продвигается более {stall_timeout:g} секунд.'
+        return subprocess.CompletedProcess(args, process.returncode, stderr=error)
 
 
 def render_export(args,duration,on_progress,stop=None):
@@ -139,6 +170,7 @@ def render_export(args,duration,on_progress,stop=None):
 
 
 def dispose_source(video, policy):
+    if policy not in ('keep','archive','delete'):raise ValueError('Неизвестное действие с исходниками')
     if policy == 'keep':
         return
     if policy == 'archive':
@@ -239,33 +271,55 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
     return errors
 
 
-def cleanup_long_sources(policy='delete'):
+def cleanup_long_sources(policy='delete',stop=None):
+    errors=[]
     path = ROOT / 'split_processed.json'
     if not path.exists():
-        return
+        return errors
     state = json.loads(path.read_text(encoding='utf-8'))
     processed_path = ROOT / 'processed.json'
     processed = json.loads(processed_path.read_text(encoding='utf-8')) if processed_path.exists() else {}
     for name, entry in state.items():
+        if stop is not None and stop.is_set():break
         if not isinstance(entry, dict) or not entry.get('parts') or entry.get('partial'):
             continue
         source = ROOT / 'long_input' / name
-        if not source.is_file():
+        if not source.is_file() or ranges.get(source):
             continue
         if [source.stat().st_size, source.stat().st_mtime_ns] != entry['stamp']:
             continue
         if all(part in processed and result_path(part).is_file()
                and result_path(part).stat().st_size > 0 for part in entry['parts']):
             try:
+                if policy!='keep':
+                    for part in entry['parts']:
+                        result=result_path(part);quality.validate(result,info(result,False)[0],stop)
+                    if stop is not None and stop.is_set():break
                 dispose_source(source, policy)
                 action={'keep':'Сохранён исходник: ','archive':'Архивирован исходник: '}.get(policy,'Удалён длинный исходник: ')
                 print(action + name,flush=True)
-            except OSError as error:
+            except (OSError,ValueError) as error:
+                errors.append(name+': исходник сохранён; '+str(error))
                 print('Не удалось удалить длинный исходник: ' + str(error), flush=True)
+    return errors
 
 
 def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_color="#000000", options=None, progress=None):
+    from platform_utils import processing_lock
+    with processing_lock(ROOT):
+        try:return _main(stop,clip_seconds,mode,text_color,outline_color,options,progress)
+        except Exception as error:
+            try:
+                path=ROOT/'queue.json';data=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+                data['status']='stopped' if stop is not None and stop.is_set() else 'errors';data['current']=None
+                data.setdefault('errors',[]).append(str(error));quality.save_queue(ROOT,data)
+            except (OSError,ValueError,TypeError,AttributeError):pass
+            raise
+
+
+def _main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_color="#000000", options=None, progress=None):
     options = options or {}
+    validate_options(options)
     progress = progress or (lambda *args: None)
     if mode not in ("all", "split", "banner"):
         raise ValueError("Неизвестный режим")
@@ -279,7 +333,6 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
     queue = {'status':'running','mode':mode,'clip_seconds':clip_seconds,'options':options,'text_color':text_color,'outline_color':outline_color,'current':None,'completed':[], 'errors':[]}
     quality.save_queue(ROOT,queue)
-    observed = {}
     long_observed = {}
     print('Кодирование: '+encoding.arguments(options)[1],flush=True)
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
@@ -291,16 +344,24 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
         if not stop.wait(2):
             queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop, options))
     if mode == 'split':
+        manifest_path=ROOT/'split_processed.json'
+        manifest=json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.exists() else {}
+        for source in (ROOT/'long_input').iterdir():
+            if not source.is_file() or source.suffix.lower() not in VIDEO or stop.is_set():continue
+            entry=manifest.get(source.name,{})
+            parts=entry.get('parts',[]) if isinstance(entry,dict) else []
+            if parts and entry.get('stamp')==[source.stat().st_size,source.stat().st_mtime_ns] and all((ROOT/'input'/p).is_file() and (ROOT/'input'/p).stat().st_size>0 or result_path(p).is_file() and result_path(p).stat().st_size>0 for p in parts):queue['completed'].extend(parts)
+            elif not any(e.startswith(source.name+':') for e in queue['errors']):queue['errors'].append(source.name+': файл ещё копируется или нарезка не завершена.')
         if not stop.is_set():progress(1, 'Нарезка завершена', 0, 0)
         queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
         quality.save_queue(ROOT,queue)
         print('Нарезка завершена. Части находятся в input.', flush=True)
         return
     if not stop.is_set():
-        banners = [p for p in (ROOT / 'banner').iterdir() if p.suffix.lower() in IMAGE | VIDEO]
+        banners = [p for p in (ROOT / 'banner').iterdir() if p.is_file() and p.suffix.lower() in IMAGE | VIDEO]
         if len(banners) == 1:
             banner = banners[0]
-            videos = sorted((p for p in (ROOT / 'input').iterdir() if p.suffix.lower() in VIDEO or segments.is_segment(p)),key=lambda p:p.name.casefold())
+            videos = sorted((p for p in (ROOT / 'input').iterdir() if p.is_file() and (p.suffix.lower() in VIDEO or segments.is_segment(p))),key=lambda p:p.name.casefold())
             if options.get('only_names'):videos=[p for p in videos if p.name in options['only_names']]
             for index, video in enumerate(videos):
                 progress(index / max(1, len(videos)), video.name, index, len(videos))
@@ -309,12 +370,22 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                 if video.suffix.lower() not in VIDEO and not segments.is_segment(video):
                     continue
                 from captions import edit_signature
-                stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v10-games-range', ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                try:
+                    stamp = (video.stat().st_size, video.stat().st_mtime_ns,
+                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges', ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                    expected=info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5)
+                except (OSError,ValueError,KeyError,TypeError) as error:
+                    queue['errors'].append(video.name+': '+str(error));quality.save_queue(ROOT,queue);print(error,flush=True);continue
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 output = result_path(video.name)
                 if not options.get('only_names') and state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
-                    continue
+                    try:
+                        quality.validate(output,expected,stop)
+                        if not stamp[6] and not stop.is_set():remove_processed_source(video,output,stamp,options.get('source_policy','delete'))
+                        continue
+                    except (OSError,ValueError):
+                        if stop.is_set():break
+                        print('Пересоздаю повреждённый результат: '+video.name,flush=True)
                 temp = output.with_suffix('.partial.mp4')
                 queue['current']=video.name
                 quality.save_queue(ROOT,queue)
@@ -349,33 +420,36 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     print(result.stderr, flush=True)
                     temp.unlink(missing_ok=True)
                     continue
-                if (video.stat().st_size, video.stat().st_mtime_ns) != stamp[:2]:
-                    temp.unlink(missing_ok=True)
-                    continue
                 try:
                     progress(index/max(1,len(videos)), 'Проверка результата: '+video.name,index,len(videos))
-                    quality.validate(temp, info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5),stop)
+                    quality.validate(temp,expected,stop)
                     if stop.is_set():raise ValueError('Задача отменена')
-                except ValueError as error:
+                    if (video.stat().st_size,video.stat().st_mtime_ns)!=stamp[:2] or ranges.get(video)!=stamp[6]:raise ValueError('Исходник или выбранный отрезок изменился во время обработки')
+                    if (banner.stat().st_size,banner.stat().st_mtime_ns)!=stamp[2:4]:raise ValueError('Баннер изменился во время обработки')
+                except (OSError,ValueError) as error:
                     temp.unlink(missing_ok=True)
                     queue['errors'].append(video.name + ': ' + str(error))
                     quality.save_queue(ROOT,queue)
                     print(error,flush=True)
                     continue
-                temp.replace(output)
-                state[video.name] = key
-                saved = state_path.with_suffix('.tmp')
-                saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
-                saved.replace(state_path)
-                remove_processed_source(video, output, stamp, options.get('source_policy', 'delete'))
+                try:
+                    temp.replace(output)
+                    state[video.name] = key
+                    saved = state_path.with_suffix('.tmp')
+                    saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+                    saved.replace(state_path)
+                    if not stamp[6]:remove_processed_source(video, output, stamp, options.get('source_policy', 'delete'))
+                except (OSError,ValueError) as error:
+                    temp.unlink(missing_ok=True);queue['errors'].append(video.name+': '+str(error));quality.save_queue(ROOT,queue);print(error,flush=True);continue
                 queue['completed'].append(video.name)
                 queue['current']=None
                 quality.save_queue(ROOT,queue)
                 print('Готово: ' + output.name, flush=True)
         else:
             queue['errors'].append('Нужен ровно один баннер в папке banner.')
-        if not stop.is_set():cleanup_long_sources(options.get('source_policy', 'delete'))
+        if not stop.is_set():queue['errors'].extend(cleanup_long_sources(options.get('source_policy', 'delete'),stop))
     queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
+    queue['current']=None
     quality.save_queue(ROOT,queue)
     if not stop.is_set():progress(1, 'Очередь завершена', len(videos) if 'videos' in locals() else 0, len(videos) if 'videos' in locals() else 0)
     print('Очередь завершена. Для новых видео нажмите «Начать обработку».', flush=True)

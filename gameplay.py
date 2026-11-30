@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageChops,ImageFilter
 import imageio_ffmpeg
+from platform_utils import processing_lock
 
 NAMES=['Разрушаемые кольца','Вращающиеся ворота','Спираль наружу','Спираль внутрь','Орбиты',
        'Четыре ротора','Двойной ротор','Ветряная мельница','Маятники','Турбина',
@@ -20,23 +21,30 @@ NAMES=['Разрушаемые кольца','Вращающиеся ворот�
 _lock=threading.Lock()
 
 def reserve(root,identity):
-    with _lock:return _choice(root,identity,True)
+    with _lock,processing_lock(root,'.rotation.lock'):return _choice(root,identity,True)
 
 def peek(root,identity):
-    with _lock:return _choice(root,identity,False)
+    with _lock,processing_lock(root,'.rotation.lock'):return _choice(root,identity,False)
 
 def _choice(root,identity,commit):
     path=Path(root)/'game_rotation.json'
     state=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'deck':[],'assignments':{}}
+    if not isinstance(state,dict) or not isinstance(state.get('deck'),list) or not isinstance(state.get('assignments'),dict):raise ValueError('Повреждён файл чередования анимаций')
+    if any(type(v) is not int or not 0<=v<30 for v in state['deck']) or len(set(state['deck']))!=len(state['deck']):raise ValueError('Повреждён порядок анимаций')
+    for value in state['assignments'].values():
+        if not isinstance(value,list) or len(value)!=2 or any(type(v) is not int for v in value) or not 0<=value[0]<30 or value[1]<0:raise ValueError('Повреждено назначение анимации')
     key=hashlib.sha256(identity.encode()).hexdigest()
     if key not in state['assignments']:
+        initialized=False
         if not state['deck']:
+            initialized=True
             state['deck']=list(range(30));random.SystemRandom().shuffle(state['deck'])
             if state.get('last')==state['deck'][-1]:state['deck'][0],state['deck'][-1]=state['deck'][-1],state['deck'][0]
         variant=state['deck'][-1];answer=[variant,int(key[:8],16)]
         if commit:
             state['deck'].pop();state['last']=variant;state['assignments'][key]=answer
-        temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps(state),encoding='utf-8');temporary.replace(path)
+        if commit or initialized:
+            temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps(state),encoding='utf-8');temporary.replace(path)
         return answer
     return state['assignments'][key]
 
@@ -152,6 +160,17 @@ def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
     args=[imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','360x320','-r','30','-i','-','-an','-c:v','libx264','-preset','ultrafast','-crf','22','-pix_fmt','yuv420p',str(path)]
     frames=max(1,math.ceil(duration*30))
     process=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    done=threading.Event()
+    def cancel():
+        while not done.wait(.1):
+            if stop is not None and stop.is_set():
+                try:
+                    process.terminate()
+                    try:process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:process.kill()
+                except OSError:pass
+                return
+    watcher=threading.Thread(target=cancel,daemon=True);watcher.start()
     try:
         for i in range(frames):
             if stop is not None and stop.is_set():raise ValueError('Анимация отменена')
@@ -160,9 +179,13 @@ def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
         process.stdin.close();error=process.stderr.read();process.wait()
         if process.returncode:raise ValueError(error.decode('utf-8',errors='replace'))
     finally:
+        done.set()
         if process.poll() is None:process.kill();process.wait()
+        watcher.join(timeout=4)
         process.stderr.close()
-        if not process.stdin.closed:process.stdin.close()
+        if not process.stdin.closed:
+            try:process.stdin.close()
+            except BrokenPipeError:pass
 
 
 def catalog(app):

@@ -3,9 +3,9 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
-from tkinter import filedialog
+from tkinter import filedialog,TclError
 import customtkinter as ctk
-from ui import Button, NumberSlider, FONT
+from ui import Button, FONT
 from PIL import Image
 import bot
 import captions
@@ -42,7 +42,9 @@ class LivePreview:
         self.on_banner_change=None
         self.status = ctk.CTkLabel(self.frame,text='',text_color='#8e95a4',wraplength=260 if compact else 380,font=(FONT,10))
         self.status.pack(padx=10,pady=(0,10))
-        self.frame.after(100,self.poll)
+        self.closed=False
+        self.poll_job=self.frame.after(100,self.poll)
+        self.frame.bind('<Destroy>',lambda event:self.close(),add='+')
         self.request()
 
     def choose(self):
@@ -57,11 +59,13 @@ class LivePreview:
         self.ad.set(value in ('Рекламная пауза','С баннером'));self.request()
 
     def request(self,*args):
+        if self.closed:return
         self.version += 1
         if self.pending:self.frame.after_cancel(self.pending)
         self.pending=self.frame.after(450,self.start)
 
     def start(self):
+        if self.closed:return
         self.pending=None
         if self.busy:
             self.pending=self.frame.after(250,self.start);return
@@ -80,7 +84,7 @@ class LivePreview:
                 with tempfile.TemporaryDirectory() as directory:
                     d=Path(directory);f=bot.imageio_ffmpeg.get_ffmpeg_exe()
                     from io import BytesIO
-                    banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
+                    banners=[p for p in (bot.ROOT/'banner').iterdir() if p.is_file() and p.suffix.lower() in bot.VIDEO|bot.IMAGE]
                     self.has_banner=len(banners)==1
                     notice=''
                     if ad and len(banners)!=1:notice='Добавь один баннер, чтобы увидеть его в кадре'
@@ -115,8 +119,7 @@ class LivePreview:
                             transcript=captions.transcript_path(source)
                             words=[]
                             if transcript.exists():
-                                import json
-                                all_words=json.loads(transcript.read_text(encoding='utf-8'))['words']
+                                all_words=captions.load_transcript(transcript)['words']
                                 active=next((index for index,(a,b,word) in enumerate(all_words) if a<=moment<b),None)
                                 if active is not None:
                                     first=(active//3)*3
@@ -124,14 +127,14 @@ class LivePreview:
                         if not options.get('subtitles_enabled',True):words=[];notice='Реальный кадр · субтитры выключены'
                         if words:
                             captions.write_ass(words,d/'text.ass',colors['text_color'],colors['outline_color'],options)
-                            escaped=str(d/'text.ass').replace('\\','/').replace(':',r'\:').replace("'",r"\'")
+                            escaped=captions.filter_path(d/'text.ass')
                             filters+=[f"[{canvas}]setpts=PTS-STARTPTS,ass=filename='{escaped}'[styled]"]
                         else:
                             filters+=[f'[{canvas}]null[styled]']
                             if not notice:notice='Реальный кадр · в этой точке нет текста' if transcript.exists() else 'Реальный кадр · текст ещё не распознан'
                     filters+=['[styled]scale=420:470:force_original_aspect_ratio=decrease[frame]']
                     args+=['-filter_complex',';'.join(filters),'-map','[frame]','-frames:v','1','-an','-f','image2pipe','-vcodec','png','-']
-                    result=subprocess.run(args,capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                    result=subprocess.run(args,capture_output=True,timeout=30,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                     if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace')[-400:])
                     image=Image.open(BytesIO(result.stdout)).convert('RGB');image.load()
                     self.queue.put((version,image,None,notice))
@@ -150,7 +153,8 @@ class LivePreview:
 
     def drag_start(self,event):
         if not self.ad.get() or not self.has_banner or self.app.is_busy():return
-        box=self.banner_box()
+        try:box=self.banner_box()
+        except ValueError:return
         if box is None:return
         x,y,w,h,*_=box
         if x-8<=event.x<=x+w+12 and y-8<=event.y<=y+h+12:
@@ -198,6 +202,7 @@ class LivePreview:
         self.image.configure(image=self.photo,text='')
 
     def poll(self):
+        if self.closed:return
         while not self.queue.empty():
             version,image,error,notice=self.queue.get();self.busy=False
             if version!=self.version:continue
@@ -206,4 +211,11 @@ class LivePreview:
             self.last_size=None
             self.fit_image()
             self.status.configure(text=notice or ('Перетащи баннер · размер — за белый угол' if self.compact else 'Настройки применены к кадру'))
-        self.frame.after(100,self.poll)
+        self.poll_job=self.frame.after(100,self.poll)
+
+    def close(self):
+        self.closed=True
+        for job in (self.pending,self.poll_job):
+            if job:
+                try:self.frame.after_cancel(job)
+                except TclError:pass

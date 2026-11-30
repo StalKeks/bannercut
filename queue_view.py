@@ -1,9 +1,9 @@
 import json
 import queue
 import subprocess
+from tkinter import TclError
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-from pathlib import Path
 import customtkinter as ctk
 from PIL import Image
 import bot
@@ -17,7 +17,7 @@ class QueueView(ctk.CTkScrollableFrame):
         self.app=app;self.signature=None;self.stage='';self.limit=40
         self.results=queue.Queue();self.pool=ThreadPoolExecutor(max_workers=2)
         self.photos={};self.labels={};self.generation=0
-        self.after(200,self.refresh)
+        self.refresh_job=self.after(200,self.refresh)
 
     def set_stage(self,stage):self.stage=stage
 
@@ -68,11 +68,13 @@ class QueueView(ctk.CTkScrollableFrame):
                 photo=ctk.CTkImage(image,size=image.size);self.photos[name]=photo
                 self.labels[name].configure(image=photo,text='')
         except (OSError,ValueError):pass
-        self.after(1500,self.refresh)
+        self.refresh_job=self.after(1500,self.refresh)
 
     def more(self):self.limit+=40;self.signature=None
 
     def destroy(self):
+        try:self.after_cancel(self.refresh_job)
+        except TclError:pass
         self.pool.shutdown(wait=False,cancel_futures=True)
         super().destroy()
 

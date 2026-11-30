@@ -34,6 +34,7 @@ jobs:
           python feature_test.py
           python audit_test.py
           python media_test.py
+          python safety_test.py
       - name: Build desktop app
         run: python build.py
       - name: Test packaged application

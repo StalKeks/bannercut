@@ -6,7 +6,8 @@ import tempfile
 import subprocess
 import segments
 import ranges
-from platform_utils import ROOT, BASE_ROOT
+import math
+from platform_utils import ROOT, BASE_ROOT,processing_lock
 
 _model = None
 _model_lock = threading.Lock()
@@ -19,9 +20,13 @@ def timestamp(t):
 
 def ass_color(color):
     import re
-    if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+    if not isinstance(color,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
         raise ValueError('Некорректный цвет субтитров')
     return color[5:7] + color[3:5] + color[1:3]
+
+
+def filter_path(path):
+    return str(path).replace('\\','/').replace(':',r'\:').replace("'",r"'\\\''")
 
 
 def write_ass(words, path, text_color='#FFFFFF', outline_color='#000000', options=None):
@@ -52,7 +57,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if end <= start:
                 continue
             text = ' '.join(('{\\c&H' + highlight + '&}' if j == i else '{\\c&H' + base + '&}') +
-                            word.replace('\\', '').replace('{', '').replace('}', '').replace('\n', ' ').upper()
+                            word.replace('\\', '').replace('{', '').replace('}', '').replace('\n', ' ').replace('\r',' ').upper()
                             for j, (_, _, word) in enumerate(group))
             lines.append(f'Dialogue: 0,{timestamp(start)},{timestamp(end)},Default,,0,0,0,,{text}\n')
     Path(path).write_text(''.join(lines), encoding='utf-8-sig')
@@ -68,10 +73,22 @@ def transcript_path(video):
     return directory/(hashlib.sha256(repr(signature).encode()).hexdigest()+'.json')
 
 
+def load_transcript(path):
+    try:
+        data=json.loads(Path(path).read_text(encoding='utf-8'))
+        if not isinstance(data,dict) or not isinstance(data.get('words'),list):raise ValueError()
+        for word in data['words']:
+            if not isinstance(word,(list,tuple)) or len(word)!=3 or not isinstance(word[2],str):raise ValueError()
+            start,end=word[:2]
+            if not all(isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x) for x in (start,end)) or not 0<=start<=end:raise ValueError()
+        return data
+    except (ValueError,TypeError,KeyError) as error:raise ValueError('Повреждён файл субтитров: '+Path(path).name) from error
+
+
 def edit_signature(video):
     path=transcript_path(video)
     if not path.exists():return ''
-    data=json.loads(path.read_text(encoding='utf-8'))
+    data=load_transcript(path)
     return hashlib.sha256(json.dumps(data['words'],ensure_ascii=False).encode()).hexdigest() if data.get('edited') else ''
 
 
@@ -79,7 +96,10 @@ def transcribe_words(video, stop=None):
     global _model
     path=transcript_path(video)
     with _model_lock:
-        if path.exists():return json.loads(path.read_text(encoding='utf-8'))['words']
+        if path.exists():return load_transcript(path)['words']
+        if stop is not None and stop.is_set():raise ValueError('Распознавание отменено')
+        from bot import info
+        if not info(video)[1]:return []
         if _model is None:
             from faster_whisper import WhisperModel
             print('Загрузка модели субтитров...',flush=True)
@@ -89,18 +109,23 @@ def transcribe_words(video, stop=None):
             if segments.is_segment(video) or ranges.get(video):
                 from bot import imageio_ffmpeg
                 audio=str(Path(directory)/'audio.wav')
-                result=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error',*segments.input_args(video),'-vn','-ac','1','-ar','16000',audio],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace'))
+                from bot import render
+                result=render([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error',*segments.input_args(video),'-vn','-ac','1','-ar','16000',audio],info(video)[0],lambda value:None,stop)
+                if result.returncode:raise ValueError(result.stderr)
             recognized,_=_model.transcribe(audio,word_timestamps=True,vad_filter=True)
             words=[]
             for segment in recognized:
                 if stop is not None and stop.is_set():raise ValueError('Распознавание отменено')
                 words.extend((w.start,w.end,w.word.strip()) for w in (segment.words or []) if w.word.strip())
-        path.write_text(json.dumps({'words':words,'edited':False},ensure_ascii=False),encoding='utf-8')
+        temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps({'words':words,'edited':False},ensure_ascii=False),encoding='utf-8');temporary.replace(path)
         return words
 
 
 def save_edits(video, text):
+    with processing_lock(ROOT):return _save_edits(video,text)
+
+
+def _save_edits(video, text):
     from bot import info
     duration=info(video)[0]
     words=[]

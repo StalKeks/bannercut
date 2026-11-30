@@ -52,12 +52,9 @@ def open_editor(app):
     def listen(start,end):
         def work():
             try:
-                source=path;offset=start
-                if bot.segments.is_segment(path):
-                    clip=bot.segments.read(path);source=clip['source'];offset+=clip['start']
                 folder=bot.ROOT/'previews';folder.mkdir(exist_ok=True)
                 target=folder/f'fragment-{time.time_ns()}.wav'
-                result=subprocess.run([bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-ss',str(offset),'-i',str(source),'-t',str(end-start),'-vn',str(target)],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
+                result=subprocess.run([bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y',*bot.segments.input_args(path,offset=start),'-t',str(end-start),'-vn',str(target)],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
                 if result.returncode:raise ValueError(result.stderr.decode('utf-8',errors='replace')[-300:])
                 results.put(('audio',target))
             except Exception as error:results.put(('error',str(error)))
@@ -78,6 +75,7 @@ def open_editor(app):
         following.configure(state='normal' if first+40<len(data['groups']) else 'disabled')
 
     def save():
+        if app.is_busy():messagebox.showinfo('Субтитры','Дождитесь окончания текущей задачи.');return
         sync();words=edited_words(data['groups'],data['texts'],data['words'])
         try:captions.save_edits(path,'\n'.join(f'{a:.6f} {b:.6f} {word}' for a,b,word in words))
         except (ValueError,OSError) as error:messagebox.showerror('Субтитры',str(error),parent=window);return
@@ -86,7 +84,9 @@ def open_editor(app):
     following=Button(navigation,text='Дальше →',state='disabled',command=lambda:render(data['page']+1));following.pack(side='left',padx=8)
     save_button=Button(navigation,text='Сохранить исправления',state='disabled',command=save);save_button.pack(side='right')
     def work():
-        try:results.put(('words',captions.transcribe_words(path,stop=cancel)))
+        try:
+            from platform_utils import processing_lock
+            with processing_lock(bot.ROOT):results.put(('words',captions.transcribe_words(path,stop=cancel)))
         except Exception as error:results.put(('error',str(error)))
     app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()
     def poll():

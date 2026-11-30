@@ -1,5 +1,4 @@
 import json
-import os
 import queue
 import sys
 import threading
@@ -13,11 +12,10 @@ import studio_tools
 import projects
 import preflight
 from queue_view import QueueView
-import subtitle_editor
 import updates
 import notifications
 import customtkinter as ctk
-from ui import Button, NumberSlider, FONT
+from ui import Button, FONT
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme(str(bot.RESOURCE / 'theme.json'))
 
@@ -48,7 +46,13 @@ class App:
         root.grid_rowconfigure(0,weight=1)
         try:
             saved=json.loads((bot.ROOT/'settings.json').read_text(encoding='utf-8'))
-        except (OSError,ValueError):saved={}
+            if not isinstance(saved,dict) or not isinstance(saved.get('options',{}),dict):raise ValueError('Настройки')
+            bot.validate_options(saved.get('options',{}))
+            from captions import ass_color
+            for key in ('text_color','outline_color'):ass_color(saved.get(key,'#FFFFFF'))
+            if not 5<=int(saved.get('clip_seconds',60))<=3600:raise ValueError('Длительность')
+        except FileNotFoundError:saved={}
+        except (OSError,ValueError,TypeError,OverflowError):saved={'options':{'source_policy':'keep'}}
         self.options={**studio_tools.DEFAULTS,**saved.get('options',{})}
         self.mode_names={'Всё сразу':'all','Нарезка':'split','Баннер + субтитры':'banner'}
         self.mode=tk.StringVar(value=next((k for k,v in self.mode_names.items() if v==saved.get('mode')),'Всё сразу'))
@@ -118,8 +122,10 @@ class App:
         root.after(150,self.poll);root.after(100,self.refresh_summary)
 
     def project_name(self):
-        try:return json.loads((bot.ROOT/'project.json').read_text(encoding='utf-8'))['name'].upper()[:36]
-        except (OSError,ValueError,KeyError):return 'ОБЩАЯ СТУДИЯ'
+        try:
+            name=json.loads((bot.ROOT/'project.json').read_text(encoding='utf-8'))['name']
+            return name.upper()[:36] if isinstance(name,str) else 'ОБЩАЯ СТУДИЯ'
+        except (OSError,ValueError,KeyError,TypeError):return 'ОБЩАЯ СТУДИЯ'
 
     def refresh_summary(self):
         try:
@@ -128,7 +134,8 @@ class App:
             banners=sum(p.suffix.lower() in bot.VIDEO|bot.IMAGE for p in (bot.ROOT/'banner').iterdir())
             self.media_summary.configure(text=f'{long_count+short_count} видео добавлено  ·  '+('баннер готов' if banners==1 else 'добавь один баннер'))
         except OSError:pass
-        self.draw_preview()
+        try:self.draw_preview()
+        except (OSError,ValueError):pass
         self.root.after(2000,self.refresh_summary)
 
     def show_files(self):
@@ -189,7 +196,8 @@ class App:
         studio_tools.import_files(self, filedialog.askopenfilenames(filetypes=[('Видео', '*.mp4 *.mov *.mkv *.webm *.avi *.m4v')]))
 
     def save_settings(self):
-        (bot.ROOT/'settings.json').write_text(json.dumps({'clip_seconds':int(self.length.get()), 'mode':self.mode_names[self.mode.get()], **self.colors, 'options':self.options}), encoding='utf-8')
+        path=bot.ROOT/'settings.json';temporary=path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'clip_seconds':int(self.length.get()), 'mode':self.mode_names[self.mode.get()], **self.colors, 'options':self.options}), encoding='utf-8');temporary.replace(path)
 
     def report_progress(self, fraction, stage, completed, total):
         self.messages.put(('progress', fraction, stage, completed, total))
@@ -217,8 +225,13 @@ class App:
         if not hasattr(self,'live_preview'):return
         preview=self.live_preview
         if preview.source is None or not preview.source.exists():
-            preview.source=next((p for folder in ('input','long_input') for p in (bot.ROOT/folder).iterdir() if p.suffix.lower() in bot.VIDEO),None)
+            preview.source=next((p for folder in ('input','long_input') for p in (bot.ROOT/folder).iterdir() if p.is_file() and p.suffix.lower() in bot.VIDEO),None)
         files=[preview.source] if preview.source is not None else []
+        if preview.source is not None and preview.source.is_file():
+            from captions import transcript_path
+            transcript=transcript_path(preview.source)
+            if transcript.exists():files.append(transcript)
+        if self.options.get('gameplay') and (bot.ROOT/'game_rotation.json').is_file():files.append(bot.ROOT/'game_rotation.json')
         files += [p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
         key=(tuple((str(p),p.stat().st_mtime_ns) for p in files if p.exists()),json.dumps(self.options,sort_keys=True),tuple(self.colors.items()))
         if key!=self.preview_key:
@@ -331,8 +344,9 @@ class App:
     def write(self, text):
         if text.strip():
             self.messages.put(text)
-            with (bot.ROOT / 'bot.log').open('a', encoding='utf-8') as log:
-                log.write(text.rstrip() + '\n')
+            try:
+                with (bot.ROOT / 'bot.log').open('a', encoding='utf-8') as log:log.write(text.rstrip() + '\n')
+            except OSError:pass
 
     def flush(self):
         pass
@@ -347,16 +361,19 @@ class App:
         except ValueError:
             messagebox.showerror('Длительность', 'Введите целое число от 5 до 3600 секунд.')
             return
-        banners = [p for p in (bot.ROOT / 'banner').iterdir() if p.suffix.lower() in bot.VIDEO | bot.IMAGE]
+        banners = [p for p in (bot.ROOT / 'banner').iterdir() if p.is_file() and p.suffix.lower() in bot.VIDEO | bot.IMAGE]
         mode = 'banner' if getattr(self,'once_names',None) else self.mode_names[self.mode.get()]
         if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return
+        if any(getattr(self,name,None) is not None and getattr(self,name).winfo_exists() for name in ('style_window','editor_window')):
+            messagebox.showinfo('Экспорт','Сохраните изменения и закройте оформление или редактор перед запуском.');return
         if not confirmed:
             preflight.show(self,lambda:self.start(confirmed=True))
             return
         if getattr(self,'player_window',None) is not None and self.player_window.winfo_exists():self.player_window.close_player()
-        self.save_settings()
+        try:self.save_settings()
+        except (OSError,ValueError) as error:messagebox.showerror('Настройки',str(error));return
         run_options=dict(self.options)
         if getattr(self,'once_names',None):
             mode='banner'
@@ -386,7 +403,7 @@ class App:
             queue_path=bot.ROOT/'queue.json'
             if queue_path.exists() and not self.stop.is_set():
                 state=json.loads(queue_path.read_text(encoding='utf-8'))
-                if state.get('status')=='completed' and (state.get('completed') or state.get('mode')=='split'):
+                if state.get('status')=='completed' and state.get('completed'):
                     self.messages.put(('ready','Очередь завершена. Все видео готовы.'))
         except Exception:
             self.run_failed=True
@@ -395,6 +412,7 @@ class App:
             sys.stdout, sys.stderr = stdout, stderr
 
     def request_stop(self):
+        if getattr(self,'tool_stop',None) is not None:self.tool_stop.set()
         self.stop.set()
         self.stop_button.configure(state='disabled')
         self.status.configure(text='Завершение задачи…', text_color='#edc77b')
@@ -405,6 +423,15 @@ class App:
             item = self.messages.get_nowait()
             if isinstance(item, tuple) and item[0]=='ready':
                 notifications.ready(self,item[1])
+            elif isinstance(item,tuple) and item[0]=='import_started':
+                self.start_button.configure(state='disabled');self.mode_select.configure(state='disabled');self.stop_button.configure(state='normal')
+                self.progress_bar.set(0);self.stage_label.configure(text='Импорт видео…')
+                self.status.configure(text='Импорт видео…')
+            elif isinstance(item,tuple) and item[0]=='import_done':
+                _,count,errors,cancelled=item
+                self.start_button.configure(state='normal');self.mode_select.configure(state='normal');self.stop_button.configure(state='disabled')
+                self.status.configure(text='Импорт отменён' if cancelled else 'Ошибка импорта' if errors else '● Готов к работе')
+                self.append(f'Добавлено видео: {count}. Ошибок: {errors}.')
             elif isinstance(item, tuple):
                 _, fraction, stage, done, total = item
                 self.progress_bar.set(fraction)
@@ -464,6 +491,8 @@ if __name__ == '__main__':
         assert test_app.log is not None
         studio_tools.settings_window(test_app)
         test_root.update()
+        import ui_regression_test
+        ui_regression_test.run(test_root)
         test_root.destroy()
         raise SystemExit(0)
     from tkinterdnd2 import TkinterDnD

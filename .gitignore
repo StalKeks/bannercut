@@ -31,3 +31,5 @@ projects/
 .active_project.json
 ranges.json
 game_rotation.json
+.processing.lock
+.rotation.lock

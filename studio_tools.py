@@ -1,7 +1,5 @@
 import json
-import os
 import shutil
-import subprocess
 import tempfile
 import threading
 from pathlib import Path
@@ -9,7 +7,6 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from ui import Button, NumberSlider, FONT
 import bot
-from platform_utils import open_path
 
 DEFAULTS = dict(banner_size=60, banner_time=50, banner_position='center', format='original',
                 font='Arial', font_size=68, subtitle_margin=290, highlight_color='#FFFF00', source_policy='delete', smart_cut=True, normalize_audio=True, completion_sound=True, completion_popup=True, subtitles_enabled=True,gameplay=False,encoder='auto')
@@ -80,6 +77,8 @@ def settings_window(app):
 
     import gameplay
     Button(sections['Видео'],text='Посмотреть все 30 анимаций',command=lambda:gameplay.catalog(app)).pack(fill='x',padx=10,pady=(18,8))
+    import subtitle_editor
+    Button(sections['Субтитры'],text='Исправить текст субтитров',command=lambda:subtitle_editor.open_editor(app)).pack(fill='x',padx=10,pady=(18,8))
     color_row=ctk.CTkFrame(sections['Субтитры'],fg_color='transparent')
     color_row.pack(fill='x',padx=10,pady=(16,8))
     for key,label in [('text_color','Цвет текста'),('outline_color','Цвет обводки')]:
@@ -97,13 +96,19 @@ def settings_window(app):
             values[key]=int(values[key])
             if not lo<=values[key]<=hi: raise ValueError(labels[key])
         if not re.fullmatch(r'#[0-9a-fA-F]{6}',values['highlight_color']):raise ValueError('Цвет: #RRGGBB')
+        bot.validate_options(values)
         return values
 
     def apply():
-        try: app.options=collect()
+        try:
+            values=collect()
+            if not 5<=int(app.length.get())<=3600:raise ValueError('Длина части: 5–3600 секунд')
         except ValueError as error:
             messagebox.showerror('Настройки',str(error),parent=window);return
-        app.save_settings()
+        old=app.options;app.options=values
+        try:app.save_settings()
+        except OSError as error:
+            app.options=old;messagebox.showerror('Настройки',str(error),parent=window);return
         app.draw_preview()
         window.destroy()
 
@@ -112,7 +117,9 @@ def settings_window(app):
         except ValueError as error:
             messagebox.showerror('Пресет',str(error),parent=window);return
         path=filedialog.asksaveasfilename(parent=window,defaultextension='.json',initialdir=bot.ROOT/'presets',filetypes=[('Пресет','*.json')])
-        if path: Path(path).write_text(json.dumps({'options':values,'colors':app.colors,'clip_seconds':app.length.get(),'mode':app.mode.get()},ensure_ascii=False,indent=2),encoding='utf-8')
+        if path:
+            try:Path(path).write_text(json.dumps({'options':values,'colors':app.colors,'clip_seconds':app.length.get(),'mode':app.mode.get()},ensure_ascii=False,indent=2),encoding='utf-8')
+            except OSError as error:messagebox.showerror('Пресет',str(error),parent=window)
 
     def load_preset():
         path=filedialog.askopenfilename(parent=window,initialdir=bot.ROOT/'presets',filetypes=[('Пресет','*.json')])
@@ -120,20 +127,28 @@ def settings_window(app):
         try:
             data=json.loads(Path(path).read_text(encoding='utf-8'))
             values={**DEFAULTS,**data['options']}
+            bot.validate_options(values)
+            for key,mapping in choices.items():
+                if values[key] not in mapping.values():raise ValueError(labels[key])
+            colors=data.get('colors',{})
+            if not isinstance(colors,dict):raise ValueError('Цвета')
+            from captions import ass_color
+            for key in ('text_color','outline_color'):
+                if key in colors:ass_color(colors[key])
+            seconds=int(data.get('clip_seconds',60))
+            if not 5<=seconds<=3600:raise ValueError('Длина части: 5–3600 секунд')
             placement.clear();placement.update({key:values[key] for key in ('banner_x','banner_y') if key in values})
             for key,field in fields.items():
                 if key in choices: field.set(next(k for k,v in choices[key].items() if v==values[key]))
                 elif isinstance(field,NumberSlider):field.set(values[key])
                 else: field.delete(0,'end');field.insert(0,str(values[key]))
             collect()
-            from captions import ass_color
-            for color in data.get('colors',{}).values():ass_color(color)
-            app.colors.update(data.get('colors',{}))
+            app.colors.update({key:colors[key] for key in ('text_color','outline_color') if key in colors})
             app.length.set(str(data.get('clip_seconds',60)))
             if data.get('mode') in app.mode_names:app.mode.set(data['mode'])
             app.draw_preview()
             live.request()
-        except (ValueError,KeyError,StopIteration,TypeError) as error:messagebox.showerror('Пресет','Некорректный файл: '+str(error),parent=window)
+        except (OSError,ValueError,KeyError,StopIteration,TypeError,OverflowError) as error:messagebox.showerror('Пресет','Некорректный файл: '+str(error),parent=window)
     selector.set('Видео');section('Видео')
     from live_preview import LivePreview
     live=LivePreview(content,app,collect)
@@ -159,47 +174,39 @@ def settings_window(app):
 def import_files(app, paths):
     if app.is_busy():
         messagebox.showinfo('Импорт','Дождитесь окончания обработки.');return
+    sources=[Path(name) for name in paths if Path(name).is_file() and Path(name).suffix.lower() in bot.VIDEO]
+    if not sources:return
     destination='input' if app.mode.get()=='Баннер + субтитры' else 'long_input'
-    count=0
-    for name in paths:
-        source=Path(name)
-        if not source.is_file() or source.suffix.lower() not in bot.VIDEO:continue
-        target=bot.ROOT/destination/source.name
-        if source.resolve()==target.resolve():continue
-        if target.exists():
-            messagebox.showwarning('Импорт','Файл уже существует: '+source.name);continue
-        staged=target.with_suffix(target.suffix+'.copying')
-        try:
-            shutil.copy2(source,staged);staged.replace(target);count+=1
-        except OSError as error:messagebox.showerror('Импорт',str(error))
-    app.append(f'Добавлено видео: {count}. Папка: {destination}')
-
-
-def preview(app):
-    if app.is_busy():return
-    path=filedialog.askopenfilename(title='Видео для предпросмотра',filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm *.avi *.m4v')])
-    if not path:return
-    banners=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
-    if len(banners)!=1:
-        messagebox.showerror('Предпросмотр','Нужен один баннер в папке banner');return
-    options=dict(app.options);colors=dict(app.colors)
+    cancel=threading.Event();app.tool_stop=cancel
+    app.messages.put(('import_started',))
     def work():
+        count=0;errors=[]
         try:
-            app.write('Создание предпросмотра: 8 секунд исходного видео + реклама')
-            output=bot.ROOT/'preview.mp4'
-            with tempfile.TemporaryDirectory(dir=bot.ROOT) as d:
-                sample=Path(d)/'sample.mp4'
-                args=[bot.imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-y','-i',path,'-t','8','-c:v','libx264','-c:a','aac',str(sample)]
-                result=subprocess.run(args,capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                if result.returncode:raise ValueError(result.stderr)
-                subtitles=None
-                if options.get('subtitles_enabled',True) and bot.info(sample)[1]:
-                    from captions import generate
-                    subtitles=Path(d)/'subtitles.ass'
-                    generate(sample,subtitles,colors['text_color'],colors['outline_color'],options)
-                result=subprocess.run(bot.command(sample,banners[0],output,subtitles,options),capture_output=True,encoding='utf-8',errors='replace',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-                if result.returncode:raise ValueError(result.stderr)
-            app.write('Предпросмотр готов. Исходник сохранён.')
-            open_path(output)
-        except Exception as error:app.write('Ошибка предпросмотра: '+str(error))
+            from platform_utils import processing_lock
+            with processing_lock(bot.ROOT):
+                for index,source in enumerate(sources):
+                    if cancel.is_set():break
+                    target=bot.ROOT/destination/source.name
+                    if source.resolve()==target.resolve():continue
+                    staged=None
+                    try:
+                        if target.exists():raise ValueError('Файл уже существует: '+source.name)
+                        stamp=(source.stat().st_size,source.stat().st_mtime_ns);copied=0
+                        with tempfile.NamedTemporaryFile(dir=target.parent,suffix='.copying',delete=False) as output:
+                            staged=Path(output.name)
+                            with source.open('rb') as incoming:
+                                while block:=incoming.read(1024*1024):
+                                    if cancel.is_set():break
+                                    output.write(block);copied+=len(block)
+                                    app.report_progress((index+min(1,copied/max(1,stamp[0])))/len(sources),'Импорт: '+source.name,index,len(sources))
+                        if cancel.is_set():break
+                        if (source.stat().st_size,source.stat().st_mtime_ns)!=stamp:raise ValueError('Файл изменился во время копирования: '+source.name)
+                        shutil.copystat(source,staged);staged.replace(target);count+=1
+                    except (OSError,ValueError) as error:errors.append(str(error))
+                    finally:
+                        if staged is not None:staged.unlink(missing_ok=True)
+        except (OSError,ValueError) as error:errors.append(str(error))
+        finally:
+            for error in errors:app.messages.put('Ошибка импорта: '+error)
+            app.messages.put(('import_done',count,len(errors),cancel.is_set()))
     app.tool_worker=threading.Thread(target=work,daemon=True);app.tool_worker.start()

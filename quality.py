@@ -46,3 +46,15 @@ def save_queue(root, data):
     temporary=path.with_suffix('.tmp')
     temporary.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
     temporary.replace(path)
+
+
+def cached_output(path,stop=None):
+    path=Path(path)
+    if not path.is_file() or path.stat().st_size==0:return False
+    try:
+        from bot import info
+        validate(path,info(path,False)[0],stop)
+        return True
+    except (OSError,ValueError):
+        if stop is not None and stop.is_set():raise ValueError('Проверка отменена')
+        return False
