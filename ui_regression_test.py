@@ -63,4 +63,21 @@ def run(root):
                 args=audio.call_args.args[0];assert abs(float(args[args.index('-ss')+1])-1.5)<.001
                 for _ in range(15):root.update();time.sleep(.01)
             app.editor_window.destroy()
-    print('PASS two consecutive native previews, one animation each, stable shuffle and range-write guard')
+        rotation_before=(folder/'game_rotation.json').read_bytes()
+        viewer=gameplay.catalog(app)
+        assert len(viewer.cards)==30
+        assert gameplay.catalog(app) is viewer
+        first_frame=viewer.photo.cget('light_image').tobytes()
+        pump(lambda:viewer.simulation.time>.15)
+        assert viewer.photo.cget('light_image').tobytes()!=first_frame
+        viewer.toggle();paused_time=viewer.simulation.time
+        for _ in range(10):root.update();time.sleep(.02)
+        assert viewer.simulation.time==paused_time
+        for i,card in enumerate(viewer.cards):
+            card.invoke();assert viewer.variant==i and viewer.simulation.variant==i
+        seed=viewer.seeds[29];viewer.restart();assert viewer.variant==29 and viewer.seeds[29]!=seed
+        assert (folder/'game_rotation.json').read_bytes()==rotation_before
+        timer=viewer.timer;viewer.close();root.update()
+        assert viewer.closed and timer not in root.tk.call('after','info')
+
+    print('PASS native previews, replay, range guards and live catalog playback for all 30 scenes')

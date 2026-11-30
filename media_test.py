@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 import threading
+import math
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
@@ -23,6 +24,10 @@ with tempfile.TemporaryDirectory() as directory:
     hashes=set()
     for variant in range(30):
         sim=gameplay.Simulation(variant,1729)
+        assert (sim.x,sim.y)==(160,160)
+        for x,y,a,b,_ in sim.geometry():
+            dx=a-x;dy=b-y;u=max(0,min(1,((160-x)*dx+(160-y)*dy)/max(.0001,dx*dx+dy*dy)))
+            assert math.hypot(160-x-u*dx,160-y-u*dy)>=8,(variant,x,y,a,b)
         for _ in range(60):sim.step()
         hashes.add(sim.frame().tobytes())
     assert len(hashes)==30

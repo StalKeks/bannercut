@@ -51,7 +51,7 @@ def _choice(root,identity,commit):
 class Simulation:
     def __init__(self,variant,seed):
         self.variant=variant;self.rng=random.Random(seed);self.phase=self.rng.random()*6.28
-        self.x=160+self.rng.uniform(-15,15);self.y=60;self.vx=self.rng.choice([-1,1])*75;self.vy=10
+        self.x=160;self.y=160;self.vx=self.rng.choice([-1,1])*75;self.vy=10
         self.time=0;self.broken=set();self.trail=[];self.particles=[];self.round_time=0
         self.color=tuple(round(c*255) for c in colorsys.hsv_to_rgb((seed%1000)/1000,.65,1))
 
@@ -77,7 +77,7 @@ class Simulation:
             centers={5:[(75,75),(245,75),(75,245),(245,245)],6:[(100,160),(220,160)],7:[(160,160)],8:[(80,65),(160,65),(240,65)],9:[(160,160)]}[v]
             for j,(cx,cy) in enumerate(centers):
                 a=t*(1+j*.18)*(1 if j%2 else -1)+self.phase
-                if v in (5,6):arc(cx,cy,55,a,a+4.5)
+                if v in (5,6):arc(cx,cy,48 if v==6 else 55,a,a+4.5)
                 elif v==8:
                     ex=cx+65*math.sin(math.sin(t+j));ey=cy+110*math.cos(math.sin(t+j));line(cx,cy,ex,ey);arc(ex,ey,12,0,math.tau)
                 else:
@@ -86,6 +86,7 @@ class Simulation:
         elif v<15:
             for row in range(5):
                 for col in range(5):
+                    if v!=13 and row==2 and col==2:continue
                     cx=48+col*55+(20 if row%2 and v==11 else 0);cy=65+row*45
                     r={10:12,11:6,12:15,13:9,14:5}[v]
                     if v==14:cx+=18*math.sin(t+row+col);cy+=10*math.cos(t*.7+col)
@@ -93,11 +94,11 @@ class Simulation:
                     arc(cx,cy,r,0,math.tau)
         elif v<20:
             for j in range(7):
-                y=55+j*33;offset=35*math.sin(t*.8+j) if v==18 else 0
+                y=55+j*33-(20 if v in (15,16) and j==3 else 0);offset=35*math.sin(t*.8+j) if v==18 else 0
                 if v==15:line(35+j*30,y,95+j*30,y)
                 elif v==16:line(20 if j%2 else 100,y,220 if j%2 else 300,y+15)
                 elif v==17:
-                    gap=60 if j%2 else 230;line(20,y,gap-25,y);line(gap+25,y,300,y)
+                    gap=160 if j==3 else 60 if j%2 else 230;line(20,y,gap-25,y);line(gap+25,y,300,y)
                 elif v==18:line(20,y,115+offset,y);line(175+offset,y,300,y)
                 else:line(35+(j%3)*80,y,95+(j%3)*80,y+20)
         elif v<25:
@@ -188,13 +189,88 @@ def generate(path,duration,variant,seed,stop=None,progress=lambda value:None):
             except BrokenPipeError:pass
 
 
+class GameCatalog:
+    def __init__(self,app):
+        import time
+        import customtkinter as ctk
+        from ui import Button,FONT
+        self.ctk=ctk;self.clock=time.monotonic;self.closed=False;self.timer=None
+        self.playing=True;self.variant=0;self.seeds=[random.SystemRandom().randrange(2**31) for _ in NAMES]
+        self.last=self.clock();self.accumulator=0
+        self.window=ctk.CTkToplevel(app.root);self.window.title('Анимации · BannerCut');self.window.geometry('1100x780');self.window.minsize(880,620);self.window.configure(fg_color='#0e1014');self.window.transient(app.root)
+        self.window.grid_columnconfigure(1,weight=1);self.window.grid_rowconfigure(1,weight=1)
+        ctk.CTkLabel(self.window,text='Выбери сцену — посмотри её в движении',font=(FONT,22,'bold'),anchor='w').grid(row=0,column=0,columnspan=2,sticky='ew',padx=24,pady=(20,16))
+        listing=ctk.CTkScrollableFrame(self.window,width=370,fg_color='#14171d',corner_radius=16)
+        listing.grid(row=1,column=0,sticky='ns',padx=(20,12),pady=(0,20))
+        self.cards=[];self.thumbnails=[]
+        for i,name in enumerate(NAMES):
+            sim=Simulation(i,self.seeds[i])
+            for _ in range(30):sim.step()
+            picture=sim.frame();picture.thumbnail((150,134))
+            photo=ctk.CTkImage(picture,size=picture.size);self.thumbnails.append(photo)
+            title=f'{i+1:02d} · '+(name.replace(' ','\n',1) if len(name)>18 else name)
+            card=Button(listing,text=title,image=photo,compound='top',width=170,height=188,font=(FONT,11),border_width=1,border_color='#303540',fg_color='#1b2029',command=lambda v=i:self.select(v))
+            card.grid(row=i//2,column=i%2,padx=5,pady=5,sticky='nsew');self.cards.append(card)
+        panel=ctk.CTkFrame(self.window,fg_color='#14171d',corner_radius=16);panel.grid(row=1,column=1,sticky='nsew',padx=(0,20),pady=(0,20))
+        self.title=ctk.CTkLabel(panel,text='',font=(FONT,20,'bold'));self.title.pack(pady=(22,4))
+        ctk.CTkLabel(panel,text='Живая симуляция · как при экспорте',text_color='#929caf',font=(FONT,11)).pack(pady=(0,8))
+        self.view=ctk.CTkLabel(panel,text='',fg_color='#04060a',width=400,height=320);self.view.pack(fill='both',expand=True,padx=18,pady=12)
+        self.view.bind('<Configure>',lambda event:self.draw())
+        controls=ctk.CTkFrame(panel,fg_color='transparent');controls.pack(fill='x',padx=18,pady=(6,12))
+        Button(controls,text='←',width=34,command=lambda:self.select((self.variant-1)%30)).pack(side='left',padx=(0,8))
+        self.pause=Button(controls,text='Ⅱ Пауза',width=110,command=self.toggle);self.pause.pack(side='left',padx=(0,8))
+        Button(controls,text='Новый прогон',width=104,command=self.restart).pack(side='left',fill='x',expand=True,padx=(0,8))
+        Button(controls,text='→',width=34,command=lambda:self.select((self.variant+1)%30)).pack(side='left')
+        ctk.CTkLabel(panel,text='Просмотр не меняет порядок анимаций в твоих роликах.',wraplength=420,text_color='#929caf',font=(FONT,11)).pack(padx=18,pady=(0,20))
+        self.window.protocol('WM_DELETE_WINDOW',self.close)
+        self.window.bind('<Destroy>',lambda event:self.close() if event.widget==self.window else None,add='+')
+        self.select(0);self.tick();self.window.lift()
+
+    def select(self,variant):
+        self.variant=variant;self.simulation=Simulation(variant,self.seeds[variant]);self.playing=True
+        self.last=self.clock();self.accumulator=0
+        self.title.configure(text=f'{variant+1:02d} · '+NAMES[variant]);self.pause.configure(text='Ⅱ Пауза')
+        for i,card in enumerate(self.cards):card.configure(border_color='#7396ff' if i==variant else '#303540',fg_color='#26334e' if i==variant else '#1b2029')
+        self.draw()
+
+    def restart(self):
+        self.seeds[self.variant]=(self.seeds[self.variant]+1+random.SystemRandom().randrange(2**31-1))%(2**31);self.select(self.variant)
+
+    def toggle(self):
+        self.playing=not self.playing;self.last=self.clock()
+        self.pause.configure(text='Ⅱ Пауза' if self.playing else '▶ Продолжить')
+
+    def draw(self):
+        if self.closed or not hasattr(self,'simulation'):return
+        image=self.simulation.frame();width=max(100,self.view.winfo_width()-12);height=max(100,self.view.winfo_height()-12)
+        scale=min(width/image.width,height/image.height)
+        size=(max(1,round(image.width*scale)),max(1,round(image.height*scale)))
+        self.photo=self.ctk.CTkImage(image,size=size);self.view.configure(image=self.photo)
+
+    def tick(self):
+        if self.closed:return
+        now=self.clock()
+        if self.playing:
+            self.accumulator+=min(.15,now-self.last)
+            moved=False
+            while self.accumulator>=1/30:
+                self.simulation.step();self.accumulator-=1/30;moved=True
+            if moved:self.draw()
+        self.last=now;self.timer=self.window.after(33,self.tick)
+
+    def close(self):
+        if self.closed:return
+        self.closed=True
+        from tkinter import TclError
+        if self.timer is not None:
+            try:self.window.after_cancel(self.timer)
+            except TclError:pass
+        if self.window.winfo_exists():self.window.destroy()
+
+
 def catalog(app):
-    import customtkinter as ctk
-    from platform_utils import RESOURCE
-    from ui import FONT
-    window=ctk.CTkToplevel(app.root);window.title('30 анимаций · BannerCut');window.geometry('1000x820')
-    ctk.CTkLabel(window,text='30 сцен · новый вариант для каждого ролика',font=(FONT,18,'bold')).pack(pady=(16,8))
-    area=ctk.CTkScrollableFrame(window);area.pack(fill='both',expand=True,padx=16,pady=16)
-    image=Image.open(RESOURCE/'assets/game-catalog.png');image.thumbnail((920,900))
-    window.catalog_image=ctk.CTkImage(image,size=image.size)
-    ctk.CTkLabel(area,text='',image=window.catalog_image).pack()
+    existing=getattr(app,'game_catalog',None)
+    if existing is not None and not existing.closed and existing.window.winfo_exists():
+        existing.window.deiconify();existing.window.lift();return existing
+    app.game_catalog=GameCatalog(app)
+    return app.game_catalog
