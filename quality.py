@@ -17,7 +17,8 @@ def run(args, stop=None):
 def boundaries(video, duration, target, smart=True, stop=None):
     pauses=[]
     if smart:
-        result=run(['-i',str(video),'-vn','-af','silencedetect=noise=-32dB:d=0.25','-f','null','-'],stop)
+        from segments import input_args
+        result=run([*input_args(video),'-vn','-af','silencedetect=noise=-32dB:d=0.25','-f','null','-'],stop)
         starts=re.findall(r'silence_start: ([0-9.]+)',result.stderr)
         ends=re.findall(r'silence_end: ([0-9.]+)',result.stderr)
         pauses=[(float(a)+float(b))/2 for a,b in zip(starts,ends)]

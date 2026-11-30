@@ -7,10 +7,11 @@ args = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir
         '--windowed', '--name', 'BannerCut',
         '--icon', 'assets/BannerCut.icns' if sys.platform=='darwin' else 'assets/BannerCut.ico' if sys.platform=='win32' else 'assets/BannerCut.png',
         '--add-data', 'assets:assets',
-        '--collect-all', 'customtkinter', '--collect-all', 'tkinterdnd2',
+        '--collect-all', 'ffpyplayer', '--collect-all', 'customtkinter', '--collect-all', 'tkinterdnd2',
         '--collect-all', 'faster_whisper', '--collect-all', 'ctranslate2',
         '--collect-all', 'imageio_ffmpeg', '--collect-all', 'onnxruntime',
-        '--copy-metadata', 'faster-whisper',
+        '--copy-metadata', 'faster-whisper', '--copy-metadata', 'ffpyplayer',
+        '--add-data', 'THIRD_PARTY.txt:.',
         '--add-data', 'theme.json:.', '--add-data', 'GUIDE.txt:.',
         '--add-data', 'complete.wav:.', '--add-data', 'toast.ps1:.',
         '--add-data', 'LICENSE:.', 'gui.py']

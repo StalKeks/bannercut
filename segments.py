@@ -2,6 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 import quality
+import ranges
 
 
 def is_segment(path):return str(path).endswith('.clip.json')
@@ -16,10 +17,12 @@ def read(path):
     return data
 
 
-def input_args(path):
-    if not is_segment(path):return ['-i',str(path)]
+def input_args(path,offset=0):
+    if not is_segment(path):
+        selected=ranges.get(path)
+        return (['-ss',str(selected['start']+offset),'-t',str(max(.01,selected['end']-selected['start']-offset))] if selected else ['-ss',str(offset)] if offset else [])+['-i',str(path)]
     data=read(path)
-    return ['-ss',str(data['start']),'-t',str(data['duration']),'-i',data['source']]
+    return ['-ss',str(data['start']+offset),'-t',str(max(.01,data['duration']-offset)),'-i',data['source']]
 
 
 def plan(root, seconds, smart, stop, progress):
@@ -32,13 +35,20 @@ def plan(root, seconds, smart, stop, progress):
         if stop.is_set():break
         try:
             stamp=[source.stat().st_size,source.stat().st_mtime_ns]
-            key=hashlib.sha256(repr((source.name,stamp,seconds,smart,'direct-v1')).encode()).hexdigest()
+            selected=ranges.get(source)
+            signature=(source.name,stamp,seconds,smart,'direct-v1')
+            key=hashlib.sha256(repr(signature+(selected,) if selected else signature).encode()).hexdigest()
             entry=state.get(source.name)
             legacy=hashlib.sha256(repr((source.name,tuple(stamp),seconds,smart,'smart-v2')).encode()).hexdigest()
-            if isinstance(entry,dict) and entry.get('key')==legacy and all((root/'input'/p).exists() or result_path(p).exists() for p in entry['parts']):continue
+            if not selected and isinstance(entry,dict) and entry.get('key')==legacy and all((root/'input'/p).exists() or result_path(p).exists() for p in entry['parts']):continue
             if isinstance(entry,dict) and entry.get('key')==key and all((root/'input'/p).exists() or result_path(p).exists() for p in entry['parts']):continue
             progress(0,'Планирование: '+source.name,0,0)
-            cuts=quality.boundaries(source,info(source)[0],seconds,smart,stop)
+            if isinstance(entry,dict) and entry.get('key')!=key:
+                for old in entry.get('parts',[]):
+                    if is_segment(old) and Path(old).name==old:(root/'input'/old).unlink(missing_ok=True)
+            offset=selected['start'] if selected else 0
+            cuts=[value+offset for value in quality.boundaries(source,info(source)[0],seconds,smart,stop)]
+            if selected:cuts=[value+selected['start'] for value in cuts]
             parts=[]
             for index,(start,end) in enumerate(zip(cuts,cuts[1:])):
                 name=f'{source.stem}_{key[:8]}_part{index+1:03d}.clip.json'
@@ -48,7 +58,7 @@ def plan(root, seconds, smart, stop, progress):
                 data={'source':str(source.resolve()),'stamp':stamp,'start':start,'duration':end-start}
                 temporary=path.with_suffix('.tmp')
                 temporary.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8');temporary.replace(path)
-            state[source.name]={'key':key,'stamp':stamp,'parts':parts}
+            state[source.name]={'key':key,'stamp':stamp,'parts':parts,'partial':bool(selected)}
             temporary=manifest.with_suffix('.tmp');temporary.write_text(json.dumps(state,ensure_ascii=False),encoding='utf-8');temporary.replace(manifest)
         except (OSError,ValueError) as error:errors.append(source.name+': '+str(error))
     return errors

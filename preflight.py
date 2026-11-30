@@ -33,10 +33,11 @@ def show(app,proceed):
                 if cancel.is_set():return
                 length=bot.info(path)[0];count+=math.ceil(length/seconds) if split else 1;duration+=length
             ads=[p for p in (bot.ROOT/'banner').iterdir() if p.suffix.lower() in bot.VIDEO|bot.IMAGE]
-            ad=(bot.info(ads[0])[0] if ads[0].suffix.lower() in bot.VIDEO else 5) if len(ads)==1 and mode!='split' else 0
+            ad=(bot.info(ads[0],False)[0] if ads[0].suffix.lower() in bot.VIDEO else 5) if len(ads)==1 and mode!='split' else 0
             total=duration+ad*count
             policy={'delete':'Удалить после успешной проверки','archive':'Перенести в архив','keep':'Сохранить'}.get(app.options.get('source_policy','delete'))
-            result.put((f'Проект: {project}\nВидео в папках: {len(sources)}\nЧастей: около {count}\nОбщая длительность: около {int(total)//60} мин {int(total)%60} с\n\nИсходники: {policy}\nСубтитры: '+('включены' if app.options.get('subtitles_enabled',True) else 'выключены')+'\n\nОценка до учёта пауз и уже готовых частей.',None))
+            if any(bot.ranges.get(p) for p,_ in sources):policy+='; полные исходники выбранных отрезков сохраняются'
+            result.put((f'Проект: {project}\nВидео в папках: {len(sources)}\nЧастей: около {count}\nОбщая длительность: около {int(total)//60} мин {int(total)%60} с\n\nИсходники: {policy}\nСубтитры: '+('включены' if app.options.get('subtitles_enabled',True) else 'выключены')+('\nИгра снизу: 30 вариантов, без повторов в наборе' if app.options.get('gameplay') and mode!='split' else '')+'\n\nОценка до учёта пауз и уже готовых частей.',None))
         except Exception as error:result.put((None,str(error)))
     worker=threading.Thread(target=work,daemon=True);app.tool_worker=worker;worker.start()
     button=Button(window,text='Начать экспорт',state='disabled');button.pack(fill='x',padx=24,pady=20)

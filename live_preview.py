@@ -29,6 +29,7 @@ class LivePreview:
         self.selector=ctk.CTkSegmentedButton(self.frame, values=['Видео','С баннером'] if compact else ['Субтитры','Рекламная пауза'], command=lambda value:self.change_stage(value),height=28,font=(FONT,10))
         self.selector.pack(fill='x',padx=12,pady=6)
         self.selector.set('С баннером' if compact else 'Субтитры')
+        Button(self.frame,text='▶ Плеер и выбор отрезка',height=30,command=self.open_player).pack(fill='x',padx=12,pady=4)
         self.image = ctk.CTkLabel(self.frame,text='Добавь видео — здесь появится реальный кадр',width=180 if compact else 400,height=160 if compact else 400,wraplength=250)
         self.image.pack(fill='both',expand=True,padx=8,pady=6)
         self.image.bind('<Configure>',lambda event:self.fit_image())
@@ -47,6 +48,10 @@ class LivePreview:
     def choose(self):
         path=filedialog.askopenfilename(parent=self.frame,title='Видео для настройки',filetypes=[('Видео','*.mp4 *.mov *.mkv *.webm')])
         if path:self.source=Path(path);self.request()
+
+    def open_player(self):
+        from player import open_player
+        open_player(self.app,self.source)
 
     def change_stage(self,value):
         self.ad.set(value in ('Рекламная пауза','С баннером'));self.request()
@@ -70,7 +75,7 @@ class LivePreview:
         colors=dict(self.app.colors)
         ad=self.ad.get()
         self.status.configure(text='Обновление кадра…')
-        def work():
+        def work(options=options):
             try:
                 with tempfile.TemporaryDirectory() as directory:
                     d=Path(directory);f=bot.imageio_ffmpeg.get_ffmpeg_exe()
@@ -81,10 +86,18 @@ class LivePreview:
                     if ad and len(banners)!=1:notice='Добавь один баннер, чтобы увидеть его в кадре'
                     duration=bot.info(source)[0]
                     moment=duration*float(options.get('banner_time',50))/100
-                    args=[f,'-v','error','-ss',str(min(moment,max(0,duration-.05))),*bot.segments.input_args(source)]
+                    args=[f,'-v','error',*bot.segments.input_args(source,offset=min(moment,max(0,duration-.05)))]
+                    has_ad=ad and len(banners)==1
+                    if has_ad:args+=['-i',str(banners[0])]
+                    if options.get('gameplay'):
+                        import gameplay
+                        variant,seed=gameplay.peek(bot.ROOT,repr((source.name,(source.stat().st_size,source.stat().st_mtime_ns))))
+                        simulation=gameplay.Simulation(variant,seed)
+                        for _ in range(45):simulation.step()
+                        simulation.frame().save(d/'game.png');args+=['-i',str(d/'game.png')]
+                        options=dict(options);options['_game_input']=2 if has_ad else 1
                     filters,canvas=bot.canvas_filters(options)
                     if ad and len(banners)==1:
-                        args+=['-i',str(banners[0])]
                         filters+=[f'[1:v][{canvas}]scale2ref=w=iw*{float(options.get("banner_size",60))/100}:h=ow/mdar[small][bg]']
                         x=f'(W-w)*{float(options["banner_x"])}' if 'banner_x' in options else '(W-w)/2'
                         y={'top':'H*0.08','bottom':'H-h-H*0.08'}.get(options.get('banner_position'),'(H-h)/2')

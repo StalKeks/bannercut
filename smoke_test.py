@@ -28,3 +28,6 @@ with tempfile.TemporaryDirectory() as directory:
     quality.validate(root / 'out.mp4',2)
     assert quality.boundaries(root / 'source.mp4',13,5,False)==[0,5,10,13]
 print('PASS imports, FFmpeg, subtitle rendering and advertisement')
+
+import player
+player.self_test()

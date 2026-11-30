@@ -94,6 +94,9 @@ class App:
         self.subtitles_enabled=ctk.BooleanVar(value=self.options.get('subtitles_enabled',True))
         self.subtitle_switch=ctk.CTkSwitch(recipe,text='Добавлять субтитры',variable=self.subtitles_enabled,command=self.toggle_subtitles,font=(FONT,12),progress_color='#4566d5')
         self.subtitle_switch.pack(anchor='w',padx=18,pady=(0,12))
+        self.gameplay_enabled=ctk.BooleanVar(value=self.options.get('gameplay',False))
+        self.gameplay_switch=ctk.CTkSwitch(recipe,text='Игра снизу · 30 вариантов',variable=self.gameplay_enabled,command=self.toggle_gameplay,font=(FONT,12),progress_color='#4566d5')
+        self.gameplay_switch.pack(anchor='w',padx=18,pady=(0,12))
         ctk.CTkLabel(recipe,text='Реклама добавляется сверх выбранной длины',text_color='#767880',font=(FONT,10)).pack(anchor='w',padx=18,pady=(0,14))
         look=ctk.CTkFrame(content,fg_color='#191d25',corner_radius=20);look.grid(row=0,column=1,sticky='nsew')
         from live_preview import LivePreview
@@ -197,6 +200,11 @@ class App:
             rgb=[int(color[i:i+2],16) for i in (1,3,5)]
             button.configure(fg_color=color,hover_color=color,text_color='#ffffff' if sum(rgb)>380 else '#e5e7ef',border_width=1,border_color='#50525a')
 
+    def toggle_gameplay(self):
+        self.options['gameplay']=self.gameplay_enabled.get();self.draw_preview()
+        try:self.save_settings()
+        except ValueError:pass
+
     def toggle_subtitles(self):
         self.options['subtitles_enabled']=self.subtitles_enabled.get()
         self.draw_preview()
@@ -204,6 +212,7 @@ class App:
         except ValueError:pass
 
     def draw_preview(self):
+        if hasattr(self,'gameplay_enabled'):self.gameplay_enabled.set(self.options.get('gameplay',False))
         if hasattr(self,'subtitles_enabled'):self.subtitles_enabled.set(self.options.get('subtitles_enabled',True))
         if not hasattr(self,'live_preview'):return
         preview=self.live_preview
@@ -346,6 +355,7 @@ class App:
         if not confirmed:
             preflight.show(self,lambda:self.start(confirmed=True))
             return
+        if getattr(self,'player_window',None) is not None and self.player_window.winfo_exists():self.player_window.close_player()
         self.save_settings()
         run_options=dict(self.options)
         if getattr(self,'once_names',None):
@@ -362,6 +372,7 @@ class App:
         self.start_button.configure(state='disabled')
         self.spin.configure(state='disabled')
         self.subtitle_switch.configure(state='disabled')
+        self.gameplay_switch.configure(state='disabled')
         self.stop_button.configure(state='normal')
         self.status.configure(text='●  Обработка', text_color='#73dcb1')
         self.worker = threading.Thread(target=self.run, args=(seconds,), daemon=True)
@@ -415,6 +426,7 @@ class App:
             self.start_button.configure(state='normal')
             self.spin.configure(state='normal')
             self.subtitle_switch.configure(state='normal')
+            self.gameplay_switch.configure(state='normal')
             self.stop_button.configure(state='disabled')
             try:state=json.loads((bot.ROOT/'queue.json').read_text(encoding='utf-8')).get('status')
             except (OSError,ValueError):state='errors'
@@ -430,6 +442,7 @@ class App:
         self.root.after(150, self.poll)
 
     def close(self):
+        if getattr(self,'player_window',None) is not None and self.player_window.winfo_exists():self.player_window.close_player()
         if getattr(self,'tool_stop',None) is not None:self.tool_stop.set()
         if self.is_busy():
             self.closing = True

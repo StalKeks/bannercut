@@ -5,6 +5,7 @@ import threading
 import tempfile
 import subprocess
 import segments
+import ranges
 from platform_utils import ROOT, BASE_ROOT
 
 _model = None
@@ -41,6 +42,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     font = str(options.get('font', 'Arial')).replace(',', '').replace('\n', '')
     size = int(options.get('font_size', 68))
     margin = int(options.get('subtitle_margin', 290))
+    if options.get('gameplay'):margin+=960
     header = header.format(font=font, size=size, base=base, outline=outline, margin=margin)
     highlight = ass_color(options.get('highlight_color', '#FFFF00'))
     lines = [header]
@@ -59,6 +61,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def transcript_path(video):
     video=Path(video)
     signature=(str(video.resolve()),video.stat().st_size,video.stat().st_mtime_ns)
+    selected=ranges.get(video)
+    if selected:signature+=(selected,)
     directory=ROOT/'transcripts'
     directory.mkdir(exist_ok=True)
     return directory/(hashlib.sha256(repr(signature).encode()).hexdigest()+'.json')
@@ -82,7 +86,7 @@ def transcribe_words(video, stop=None):
             _model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(BASE_ROOT/'models'))
         with tempfile.TemporaryDirectory() as directory:
             audio=str(video)
-            if segments.is_segment(video):
+            if segments.is_segment(video) or ranges.get(video):
                 from bot import imageio_ffmpeg
                 audio=str(Path(directory)/'audio.wav')
                 result=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error',*segments.input_args(video),'-vn','-ac','1','-ar','16000',audio],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))

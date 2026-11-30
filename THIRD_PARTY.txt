@@ -1,0 +1,10 @@
+BannerCut uses third-party libraries with their own licenses.
+
+FFPyPlayer 4.5.4: https://github.com/matham/ffpyplayer/tree/v4.5.4
+Package and wheel license notice: https://pypi.org/project/ffpyplayer/4.5.4/
+FFPyPlayer source is LGPL; upstream Windows/Linux wheels include GPL-enabled FFmpeg.
+FFmpeg source: https://ffmpeg.org/download.html
+FFmpeg license: https://ffmpeg.org/legal.html
+Bundled package metadata and license files are included by the build.
+
+Other dependencies: see requirements.txt and their installed distribution metadata.

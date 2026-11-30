@@ -13,8 +13,8 @@ from platform_utils import BASE_ROOT, ROOT
 def manager(app):
     if app.is_busy():
         messagebox.showinfo('Проекты','Дождитесь окончания текущей задачи.');return
-    if any(getattr(app,name,None) is not None and getattr(app,name).winfo_exists() for name in ('style_window','editor_window')):
-        messagebox.showinfo('Проекты','Сохраните изменения и закройте настройки или редактор перед сменой проекта.');return
+    if any(getattr(app,name,None) is not None and getattr(app,name).winfo_exists() for name in ('style_window','editor_window','player_window')):
+        messagebox.showinfo('Проекты','Сохраните изменения и закройте настройки, плеер или редактор перед сменой проекта.');return
     window=ctk.CTkToplevel(app.root);window.title('Проекты');window.geometry('470x480')
     ctk.CTkLabel(window,text='Твои проекты',font=(FONT,24,'bold')).pack(pady=20)
     listing=ctk.CTkScrollableFrame(window);listing.pack(fill='both',expand=True,padx=20,pady=10)

@@ -8,6 +8,8 @@ import time
 import shutil
 import quality
 import segments
+import ranges
+import encoding
 import threading
 from pathlib import Path
 
@@ -23,7 +25,7 @@ def result_path(name):
     return ROOT/'output'/(name+'.mp4')
 
 
-def info(path):
+def info(path, apply_range=True):
     if segments.is_segment(path):
         data=segments.read(path)
         return data['duration'],info(data['source'])[1]
@@ -33,13 +35,19 @@ def info(path):
     if not match:
         raise ValueError('Cannot read duration: ' + str(path))
     h, m, sec = map(float, match.groups())
-    return h * 3600 + m * 60 + sec, 'Audio:' in r.stderr
+    duration=h * 3600 + m * 60 + sec
+    selection=ranges.get(path) if apply_range else None
+    return (selection['end']-selection['start'] if selection else duration), 'Audio:' in r.stderr
 
 
 def canvas_filters(options):
     source = '0:v'
     prefix = []
     fmt = options.get('format', 'original')
+    if options.get('gameplay',False):
+        prefix=['[0:v]scale=720:640:force_original_aspect_ratio=decrease,pad=720:640:(ow-iw)/2:(oh-ih)/2,setsar=1[top]',
+                f'[{options.get("_game_input",2)}:v]scale=720:640,setsar=1[game]' , '[top][game]vstack=inputs=2[formatted]']
+        return prefix,'formatted'
     if fmt == 'crop':
         prefix += ['[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1[formatted]']
         source = 'formatted'
@@ -52,7 +60,7 @@ def canvas_filters(options):
 def command(video, banner, output, captions=None, options=None):
     options = options or {}
     duration, has_audio = info(video)
-    ad_duration, ad_audio = info(banner) if banner.suffix.lower() in VIDEO else (5, False)
+    ad_duration, ad_audio = info(banner,False) if banner.suffix.lower() in VIDEO else (5, False)
     mid = max(0.05, min(duration - 0.05, duration * float(options.get('banner_time', 50)) / 100))
     prefix,source = canvas_filters(options)
     prefix += [f'[{source}]split[clean][caption_source]']
@@ -87,8 +95,9 @@ def command(video, banner, output, captions=None, options=None):
     loop = ['-loop', '1'] if banner.suffix.lower() in IMAGE else []
     return [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
             '-nostdin', '-y', *segments.input_args(video), *loop, '-i', str(banner),
+            *(['-i',str(options['_game_path'])] if options.get('gameplay') else []),
             '-filter_complex', ';'.join(filters), '-map', '[out]', '-map', '[audio]',
-            '-c:v', 'libx264', '-crf', '20', '-preset', 'fast', '-pix_fmt', 'yuv420p',
+            *encoding.arguments(options), '-pix_fmt', 'yuv420p',
             '-c:a', 'aac', '-movflags', '+faststart', str(output)]
 
 
@@ -121,6 +130,14 @@ def render(args, duration, on_progress, stop=None):
         return subprocess.CompletedProcess(args, process.returncode, stderr=errors.read().decode('utf-8', errors='replace'))
 
 
+def render_export(args,duration,on_progress,stop=None):
+    result=render(args,duration,on_progress,stop)
+    if result.returncode and args[args.index('-c:v')+1]!='libx264' and not (stop is not None and stop.is_set()):
+        print('Видеокарта недоступна для этого ролика. Повтор на процессоре.',flush=True)
+        return render(encoding.cpu_fallback(args),duration,on_progress,stop)
+    return result
+
+
 def dispose_source(video, policy):
     if policy == 'keep':
         return
@@ -136,6 +153,7 @@ def dispose_source(video, policy):
 
 
 def remove_processed_source(video, output, stamp, policy='delete'):
+    if ranges.get(video):return False
     if not output.is_file() or output.stat().st_size == 0:
         return False
     if (video.stat().st_size, video.stat().st_mtime_ns) != stamp[:2]:
@@ -148,7 +166,7 @@ def remove_processed_source(video, output, stamp, policy='delete'):
     return True
 
 
-def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop=None):
+def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop=None, options=None):
     progress = progress or (lambda *args: None)
     state_path = ROOT / 'split_processed.json'
     state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
@@ -159,7 +177,9 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
         if not video.is_file() or video.suffix.lower() not in VIDEO:
             continue
         stamp = (video.stat().st_size, video.stat().st_mtime_ns)
-        key = hashlib.sha256(repr((video.name, stamp, clip_seconds, smart, "smart-v2")).encode()).hexdigest()
+        selected=ranges.get(video)
+        signature=(video.name, stamp, clip_seconds, smart, "smart-v2")
+        key=hashlib.sha256(repr(signature+(selected,) if selected else signature).encode()).hexdigest()
         entry = state.get(video.name)
         if entry == key or isinstance(entry, dict) and entry.get('key') == key:
             if isinstance(entry, str):
@@ -186,16 +206,17 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
             with tempfile.TemporaryDirectory(dir=ROOT) as directory:
                 staged = []
                 cuts = quality.boundaries(video, duration, clip_seconds, smart, stop)
+                if selected:cuts=[value+selected['start'] for value in cuts]
                 for index in range(len(cuts)-1):
                     if stop is not None and stop.is_set():raise ValueError('Нарезка отменена')
                     part = Path(directory) / f'{video.stem}_{key[:8]}_part{index+1:03d}.mp4'
                     args = [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
                             '-nostdin', '-y', '-ss', str(cuts[index]), '-i', str(video),
                             '-t', str(cuts[index+1]-cuts[index]), '-map', '0:v:0', '-map', '0:a?',
-                            '-c:v', 'libx264', '-preset', 'fast', '-crf', '20',
+                            *encoding.arguments(options or {}),
                             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', str(part)]
                     part_duration = cuts[index+1]-cuts[index]
-                    result = render(args, part_duration, lambda fraction: progress((source_index + (cuts[index] + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)), stop)
+                    result = render_export(args, part_duration, lambda fraction: progress((source_index + (cuts[index]-(selected['start'] if selected else 0) + fraction*part_duration)/duration) / max(1,len(sources)), 'Нарезка: ' + video.name, source_index, len(sources)), stop)
                     if result.returncode:
                         raise ValueError(result.stderr)
                     staged.append(part)
@@ -206,7 +227,7 @@ def split_long_videos(observed, clip_seconds=60, progress=None, smart=True, stop
                     # Completed parts may already exist after an interrupted restart.
                     if not (ROOT / 'input' / part.name).is_file() and not ((ROOT / 'output' / (part.name + '.mp4')).is_file() and (ROOT / 'output' / (part.name + '.mp4')).stat().st_size > 0):
                         part.replace(target)
-                state[video.name] = {'key': key, 'stamp': list(stamp), 'parts': [p.name for p in staged]}
+                state[video.name] = {'key': key, 'stamp': list(stamp), 'parts': [p.name for p in staged], 'partial':bool(selected)}
                 saved = state_path.with_suffix('.tmp')
                 saved.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
                 saved.replace(state_path)
@@ -226,7 +247,7 @@ def cleanup_long_sources(policy='delete'):
     processed_path = ROOT / 'processed.json'
     processed = json.loads(processed_path.read_text(encoding='utf-8')) if processed_path.exists() else {}
     for name, entry in state.items():
-        if not isinstance(entry, dict) or not entry.get('parts'):
+        if not isinstance(entry, dict) or not entry.get('parts') or entry.get('partial'):
             continue
         source = ROOT / 'long_input' / name
         if not source.is_file():
@@ -260,14 +281,15 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
     quality.save_queue(ROOT,queue)
     observed = {}
     long_observed = {}
+    print('Кодирование: '+encoding.arguments(options)[1],flush=True)
     print('Бот запущен. Видео: input; один баннер: banner; результат: output. Ctrl+C — выход.', flush=True)
     progress(0, 'Нарезка' if mode != 'banner' else 'Подготовка', 0, 0)
     if mode == 'all' and not options.get('only_names'):
         queue['errors'].extend(segments.plan(ROOT,clip_seconds,options.get('smart_cut',True),stop,progress))
     if mode == 'split':
-        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
+        queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop, options))
         if not stop.wait(2):
-            queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop))
+            queue['errors'].extend(split_long_videos(long_observed, clip_seconds, progress, options.get('smart_cut', True), stop, options))
     if mode == 'split':
         if not stop.is_set():progress(1, 'Нарезка завершена', 0, 0)
         queue['status']='stopped' if stop.is_set() else 'errors' if queue['errors'] else 'completed'
@@ -288,7 +310,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 from captions import edit_signature
                 stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v9-banner-reference', text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                         banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v10-games-range', ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
                 key = hashlib.sha256(repr(stamp).encode()).hexdigest()
                 output = result_path(video.name)
                 if not options.get('only_names') and state.get(video.name) == key and output.is_file() and output.stat().st_size>0:
@@ -306,7 +328,15 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                             print('Распознавание речи: ' + video.name, flush=True)
                             progress(index / max(1, len(videos)), 'Распознавание речи: ' + video.name, index, len(videos))
                             generate(video, captions, text_color, outline_color, options, stop=stop)
-                        result = render(command(video, banner, temp, captions, options), info(video)[0] + (info(banner)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)), stop)
+                        render_options=dict(options)
+                        if options.get('gameplay'):
+                            import gameplay
+                            variant,seed=gameplay.reserve(ROOT,repr((video.name,stamp[:2])))
+                            game=Path(caption_dir)/'game.mp4'
+                            progress(index/max(1,len(videos)), 'Анимация: '+gameplay.NAMES[variant],index,len(videos))
+                            gameplay.generate(game,info(video)[0],variant,seed,stop,lambda value:progress(index/max(1,len(videos)),f'Анимация: {gameplay.NAMES[variant]} · {value:.0%}',index,len(videos)))
+                            render_options['_game_path']=str(game)
+                        result = render_export(command(video, banner, temp, captions, render_options), info(video)[0] + (info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5), lambda fraction: progress((index + fraction) / max(1, len(videos)), 'Рендер: ' + video.name, index, len(videos)), stop)
                 except (ValueError, RuntimeError, OSError) as error:
                     temp.unlink(missing_ok=True)
                     queue['errors'].append(video.name + ': ' + str(error))
@@ -324,7 +354,7 @@ def main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_c
                     continue
                 try:
                     progress(index/max(1,len(videos)), 'Проверка результата: '+video.name,index,len(videos))
-                    quality.validate(temp, info(video)[0]+(info(banner)[0] if banner.suffix.lower() in VIDEO else 5),stop)
+                    quality.validate(temp, info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5),stop)
                     if stop.is_set():raise ValueError('Задача отменена')
                 except ValueError as error:
                     temp.unlink(missing_ok=True)
