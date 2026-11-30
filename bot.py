@@ -372,7 +372,7 @@ def _main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_
                 from captions import edit_signature
                 try:
                     stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges'+('-centered-games-v2' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges'+('-event-games-v3' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
                     expected=info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5)
                 except (OSError,ValueError,KeyError,TypeError) as error:
                     queue['errors'].append(video.name+': '+str(error));quality.save_queue(ROOT,queue);print(error,flush=True);continue

@@ -33,6 +33,7 @@ jobs:
           python regression_test.py
           python feature_test.py
           python audit_test.py
+          python minigames_test.py
           python media_test.py
           python safety_test.py
       - name: Build desktop app
