@@ -54,6 +54,8 @@ for _ in range(120):
  old={r.uid:r.r for r in s.rings};s.step(1/60)
  assert all(abs(r.r-old[r.uid])<old[r.uid]*.011 for r in s.rings if r.uid in old)
 assert s.frame(scale=2).size==(720,640)
+from PIL import ImageFont
+assert isinstance(s.font,ImageFont.ImageFont),'HUD must not load a conflicting FreeType library on macOS'
 
 # Repeated exports reuse the master; corrupted or too-short masters are replaced.
 import tempfile,threading

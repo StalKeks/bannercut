@@ -56,7 +56,13 @@ class Ring:
  uid:int;r:float;angle:float;gap:float;omega:float;thickness:float=3.
 
 class _Painter:
- def __init__(self,image,scale):self.draw=ImageDraw.Draw(image);self.scale=scale
+ def __init__(self,image,scale):self.image=image;self.draw=ImageDraw.Draw(image);self.scale=scale
+ def text(self,coords,text,font,fill):
+  if self.scale==1:return self.draw.text(coords,text,font=font,fill=fill)
+  box=font.getbbox(text);mask=Image.new('L',(max(1,box[2]-box[0]),max(1,box[3]-box[1])))
+  ImageDraw.Draw(mask).text((-box[0],-box[1]),text,font=font,fill=255)
+  mask=mask.resize((mask.width*self.scale,mask.height*self.scale),Image.Resampling.LANCZOS)
+  self.image.paste(fill,(round((coords[0]+box[0])*self.scale),round((coords[1]+box[1])*self.scale)),mask)
  def __getattr__(self,name):
   def draw(coords,*args,**kwargs):
    for key in ('width','radius'):
@@ -72,7 +78,7 @@ class Simulation:
   self.time=0.;self.epoch=0.;self.level=1;self.finished_until=0.;self.uid=0
   self.stats={'escapes':0,'splits':0,'collisions':0,'spawned':0,'obstacles':0,'rounds':0,'keys':0,'broken':0}
   self.events=[];self.particles=[];self.balls=[];self.rings=[]
-  self.font=ImageFont.load_default(size=11)
+  self.font=ImageFont.load_default_imagefont()
   self._reset()
  @property
  def x(self):return self.balls[0].x if self.balls else 160.
@@ -384,7 +390,7 @@ class Simulation:
   return result
  def frame(self,scale=1):
   image=Image.new('RGB',(360*scale,320*scale),'#04060a');d=_Painter(image,scale)
-  font=self.font if scale==1 else ImageFont.load_default(size=11*scale)
+  font=self.font
   age=self.time-self.epoch;v=self.variant
   if v==20:
    d.line((45,284,45,27,315,27,315,284),fill='#344257',width=2)
