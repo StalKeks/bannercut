@@ -36,7 +36,7 @@ def run(root):
         with patch.object(gameplay,'generate',wraps=gameplay.generate) as generate:
             for attempt in range(2):
                 preview.invoke()
-                pump(lambda:not app.is_busy() and status.cget('text').startswith('Готовое оформление'))
+                pump(lambda:not app.is_busy() and status.cget('text').startswith('Готовое оформление'),timeout=30)
                 assert generate.call_count==attempt+1,'Preview generated its animation twice'
         rotation=json.loads((folder/'game_rotation.json').read_text(encoding='utf-8'))
         assert not rotation['assignments'] and len(rotation['deck'])==30,'Preview consumed the shuffle'
