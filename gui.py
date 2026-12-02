@@ -86,6 +86,7 @@ class App:
         ctk.CTkLabel(drop,text='Твои исходники — сюда',font=(FONT,17,'bold'),text_color='#ebedf5').pack()
         ctk.CTkLabel(drop,text='Перетащи видео в окно или выбери файлы',font=(FONT,11),text_color='#90929a').pack(pady=(6,14))
         Button(drop,text='+  Добавить видео',width=180,height=38,fg_color='#4566d5',hover_color='#5678e5',text_color='#ffffff',command=self.add_files).pack(pady=(0,16))
+        Button(drop,text='Вставить ссылку YouTube',command=lambda:__import__('youtube_import').open_dialog(self)).pack(pady=(0,12))
         self.media_summary=ctk.CTkLabel(drop,text='',text_color='#888a92',font=(FONT,10));self.media_summary.pack(pady=(0,12))
         recipe=ctk.CTkFrame(left,fg_color='#191d25',corner_radius=18);recipe.grid(row=1,column=0,sticky='ew')
         mode_row=ctk.CTkFrame(recipe,fg_color='transparent');mode_row.pack(fill='x',padx=18,pady=(15,12))
@@ -423,6 +424,16 @@ class App:
             item = self.messages.get_nowait()
             if isinstance(item, tuple) and item[0]=='ready':
                 notifications.ready(self,item[1])
+            elif isinstance(item,tuple) and item[0]=='youtube_done':
+                _,path,error,cancelled=item
+                self.start_button.configure(state='normal');self.mode_select.configure(state='normal');self.stop_button.configure(state='disabled')
+                if error or cancelled:
+                    self.append('YouTube: '+(error or 'Отменено'));self.status.configure(text='Загрузка отменена' if cancelled else 'Ошибка YouTube')
+                    if error and not cancelled:messagebox.showerror('Не удалось скачать YouTube',error)
+                elif self.tool_worker is not None and self.tool_worker.is_alive():
+                    self.root.after(100,lambda event=item:self.messages.put(event))
+                else:
+                    self.append('YouTube: видео скачано');self.draw_preview();self.start(confirmed=True)
             elif isinstance(item,tuple) and item[0]=='import_started':
                 self.start_button.configure(state='disabled');self.mode_select.configure(state='disabled');self.stop_button.configure(state='normal')
                 self.progress_bar.set(0);self.stage_label.configure(text='Импорт видео…')
