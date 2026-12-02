@@ -15,3 +15,17 @@ with patch.object(transport,'create_connection',connection),patch('urllib.reques
   assert resolver.return_value and calls[-1]==('192.0.2.1',443)
  assert transport.create_connection is connection
 print('PASS fallback DNS, address caching and transport restoration')
+
+from types import SimpleNamespace
+attempts=[]
+def factory(*args,**kwargs):
+ def connect():
+  attempts.append(1)
+  if len(attempts)==1:raise TimeoutError('The handshake operation timed out')
+  return 'TLS connected'
+ return SimpleNamespace(host='rr1.googlevideo.com',connect=connect,close=lambda:None)
+with patch.object(transport,'_create_http_connection',factory):
+ with reliable_youtube_dns():assert transport._create_http_connection().connect()=='TLS connected'
+ assert transport._create_http_connection is factory
+assert len(attempts)==2
+print('PASS retry on TLS handshake timeout and connection factory restoration')

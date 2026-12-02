@@ -67,7 +67,7 @@ def download(app,url):
      if cancel.is_set():raise ValueError('Загрузка отменена')
      total=data.get('total_bytes') or data.get('total_bytes_estimate') or 1
      app.report_progress(min(.99,data.get('downloaded_bytes',0)/total),'Загрузка YouTube',0,1)
-    opts={'logger':Logger(),'extractor_retries':1,'noplaylist':True,'format':'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best','outtmpl':str(Path(directory)/'%(id)s.%(ext)s'),'ffmpeg_location':bot.imageio_ffmpeg.get_ffmpeg_exe(),'merge_output_format':'mp4','progress_hooks':[progress],'quiet':True,'no_warnings':False,'socket_timeout':20,'retries':3}
+    opts={'logger':Logger(),'extractor_retries':1,'noplaylist':True,'format':'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best','outtmpl':str(Path(directory)/'%(id)s.%(ext)s'),'ffmpeg_location':bot.imageio_ffmpeg.get_ffmpeg_exe(),'merge_output_format':'mp4','progress_hooks':[progress],'quiet':True,'no_warnings':False,'socket_timeout':15,'retries':2,'fragment_retries':2}
     node=shutil.which('node')
     if not node and Path('D:/node/node.exe').is_file():node='D:/node/node.exe'
     if node:opts['js_runtimes']={'node':{'path':node}}
