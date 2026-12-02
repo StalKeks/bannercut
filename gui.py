@@ -364,6 +364,11 @@ class App:
             return
         banners = [p for p in (bot.ROOT / 'banner').iterdir() if p.is_file() and p.suffix.lower() in bot.VIDEO | bot.IMAGE]
         mode = 'banner' if getattr(self,'once_names',None) else self.mode_names[self.mode.get()]
+        if mode=='banner' and not getattr(self,'once_names',None):
+            mode=preflight.available_mode(bot.ROOT,mode)
+            if mode=='all':
+                self.mode.set(next(name for name,value in self.mode_names.items() if value=='all'))
+                self.append('В коротких видео пусто. Найден длинный исходник — включены нарезка и оформление.')
         if mode != 'split' and len(banners) != 1:
             messagebox.showerror('Баннер', 'Положите ровно один баннер в папку banner.')
             return

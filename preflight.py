@@ -7,6 +7,13 @@ from ui import Button,FONT
 import bot
 
 
+def available_mode(root,mode):
+    if mode!='banner':return mode
+    short=any(p.is_file() and (p.suffix.lower() in bot.VIDEO or bot.segments.is_segment(p)) for p in (root/'input').iterdir())
+    long=any(p.is_file() and p.suffix.lower() in bot.VIDEO for p in (root/'long_input').iterdir())
+    return 'all' if long and not short else mode
+
+
 def show(app,proceed):
     if getattr(app,'preflight_window',None) is not None and app.preflight_window.winfo_exists():
         app.preflight_window.lift();return
