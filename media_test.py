@@ -39,7 +39,12 @@ with tempfile.TemporaryDirectory() as directory:
         ranges.save(source,2,7,8)
         assert bot.info(source)[0]==5 and bot.info(source,False)[0]==8
         args=segments.input_args(source,offset=1);assert args[:4]==['-ss','3','-t','4']
-        bot.main(clip_seconds=5,options={'subtitles_enabled':False,'gameplay':True,'encoder':'cpu','smart_cut':False})
+        canvas=bot.canvas_filters
+        def unknown_rate(options):
+            filters,label=canvas(options)
+            return filters+[f'[{label}]setpts=PTS:strip_fps=1[vfr]'],'vfr'
+        with patch.object(bot,'canvas_filters',side_effect=unknown_rate):
+            bot.main(clip_seconds=5,options={'subtitles_enabled':False,'gameplay':True,'encoder':'cpu','smart_cut':False})
         output=next((root/'output').glob('*.mp4'))
         assert source.exists(),'Partial export must never delete the full original'
         assert abs(bot.info(output)[0]-6)<.1
@@ -55,6 +60,10 @@ with tempfile.TemporaryDirectory() as directory:
         assert white
         assert abs(sum(x for x,y in white)/len(white)-360)<2
         assert abs(sum(y for x,y in white)/len(white)-960)<2
+        ad_frame=root/'advert.png'
+        subprocess.run([f,'-v','error','-y','-ss','3','-i',str(output),'-frames:v','1',str(ad_frame)],check=True)
+        center=Image.open(ad_frame).getpixel((360,640))
+        assert center[0]>180 and center[2]<70,('Advertisement picture disappeared with unknown frame rate',center)
         source2=root/'input/short.mp4';source2.write_bytes(source.read_bytes());ranges.save(source2,1,2,8)
         bot.main(mode='banner',options={'subtitles_enabled':False,'encoder':'cpu'})
         assert source2.exists(),'Selected short source must survive delete policy'

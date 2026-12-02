@@ -94,7 +94,7 @@ def command(video, banner, output, captions=None, options=None):
         f'[{source}]split=2[first][last]',
         '[clean]null[still]',
         f'[first]trim=end={mid},setpts=PTS-STARTPTS,fps={fps},setsar=1[v0]',
-        f'[still]trim=start={mid},setpts=PTS-STARTPTS,trim=end_frame=1,'
+        f'[still]trim=start={mid},setpts=PTS-STARTPTS,fps={fps},trim=end_frame=1,'
         f'tpad=stop_mode=clone:stop_duration={ad_duration},trim=duration={ad_duration},fps={fps},setsar=1[bg]',
         f'[last]trim=start={mid}:end={duration},setpts=PTS-STARTPTS,fps={fps},setsar=1[v2]',
         '[1:v]setpts=PTS-STARTPTS[ad]',
@@ -373,7 +373,7 @@ def _main(stop=None, clip_seconds=60, mode="all", text_color="#FFFFFF", outline_
                 from captions import edit_signature
                 try:
                     stamp = (video.stat().st_size, video.stat().st_mtime_ns,
-                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v11-safe-ranges'+('-smooth-cached-games-v4' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
+                             banner.stat().st_size, banner.stat().st_mtime_ns, banner.name, 'captions-v12-fixed-ad-freeze'+('-smooth-cached-games-v4' if options.get('gameplay') else ''), ranges.get(video), text_color, outline_color, json.dumps({k:v for k,v in options.items() if k!='only_names'}, sort_keys=True), edit_signature(video) if options.get('subtitles_enabled',True) else '')
                     expected=info(video)[0]+(info(banner,False)[0] if banner.suffix.lower() in VIDEO else 5)
                 except (OSError,ValueError,KeyError,TypeError) as error:
                     queue['errors'].append(video.name+': '+str(error));quality.save_queue(ROOT,queue);print(error,flush=True);continue
